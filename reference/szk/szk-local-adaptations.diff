@@ -1,0 +1,187 @@
+Only in /Users/keh4l/Documents/Github/t2can-universal-unlock/tesla-backup-2027-01-01/szk/szk-mac: auto_restore_watch.sh
+diff -ru -x __pycache__ /tmp/repo-review/SZK01010101010101_tesla-rootssh/mac/car_config.py /Users/keh4l/Documents/Github/t2can-universal-unlock/tesla-backup-2027-01-01/szk/szk-mac/car_config.py
+--- /tmp/repo-review/SZK01010101010101_tesla-rootssh/mac/car_config.py	2026-12-31 23:38:55
++++ /Users/keh4l/Documents/Github/t2can-universal-unlock/tesla-backup-2027-01-01/szk/szk-mac/car_config.py	2027-01-01 03:07:56
+@@ -22,7 +22,7 @@
+ CATALOG = os.path.join(ROOT, "catalog.tsv")
+ BACKUP = os.path.expanduser("~/Library/Application Support/TeslaRootSSH/backups")
+ import sshkey  # 本机生成的 id_tesla（不在仓库里）
+-SSH_PORT = "2200"
++SSH_PORT = "22"
+ 
+ 
+ def ensure_backup():
+@@ -34,10 +34,10 @@
+ 
+ 
+ def ssh_run(cmd, timeout=25):
+-    args = ["ssh", "-i", sshkey.ensure() and sshkey.path("id_tesla"), "-p", SSH_PORT,
++    args = ["ssh", "-p", SSH_PORT,
+             "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+             "-o", "ConnectTimeout=6", "-o", "BatchMode=yes",
+-            "root@127.0.0.1", cmd]
++            "root@100.118.39.82", cmd]
+     try:
+         p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+         return p.returncode, p.stdout, p.stderr
+diff -ru -x __pycache__ /tmp/repo-review/SZK01010101010101_tesla-rootssh/mac/eap_mod.py /Users/keh4l/Documents/Github/t2can-universal-unlock/tesla-backup-2027-01-01/szk/szk-mac/eap_mod.py
+--- /tmp/repo-review/SZK01010101010101_tesla-rootssh/mac/eap_mod.py	2026-12-31 23:38:55
++++ /Users/keh4l/Documents/Github/t2can-universal-unlock/tesla-backup-2027-01-01/szk/szk-mac/eap_mod.py	2027-01-01 03:07:56
+@@ -226,8 +226,8 @@
+         "if ! awk -v t='%s' '$2==t{found=1} END{exit !found}' /proc/mounts; then "
+         "mount --bind %s %s || exit 16; "
+         "mount -o remount,bind,exec,nosuid,nodev %s 2>/dev/null || exit 17; fi; "
+-        "M=$(awk -v t='%s' '$2==t{print $1}' /proc/mounts); "
+-        "[ \"$M\" = '%s' ] || { echo MOUNT_VERIFY_FAILED; exit 18; }; "
++        "I=$(stat -c '%%d:%%i' %s 2>/dev/null); J=$(stat -c '%%d:%%i' %s 2>/dev/null); "
++        "[ -n \"$I\" ] && [ \"$I\" = \"$J\" ] || { echo MOUNT_VERIFY_FAILED; exit 18; }; "
+         "T=$(sha256sum %s 2>/dev/null | awk '{print $1}'); "
+         "[ \"$T\" = '%s' ] || { echo TARGET_HASH_BAD; exit 19; }; echo AMD30012"
+     ) % (AMD30012_LIB, AMD30012_ORIG_SHA, EAP_DIR, AMD30012_COPY, AMD30012_PATCHED_SHA,
+@@ -243,13 +243,15 @@
+     """Undo a partial prepare: unmount only our copy and restore saved xpin state."""
+     xpin_state = EAP_DIR + "/.amd30012.xpin"
+     cmd = (
+-        "SRC=$(awk -v t='%s' '$2==t{print $1}' /proc/mounts); "
+-        "if [ \"$SRC\" = '%s' ]; then umount '%s' 2>/dev/null || umount -l '%s' 2>/dev/null || exit 24; fi; "
++        "I=$(stat -c '%%d:%%i' %s 2>/dev/null); J=$(stat -c '%%d:%%i' %s 2>/dev/null); "
++        "if [ -n \"$I\" ] && [ \"$I\" = \"$J\" ]; then "
++        "n=0; while [ \"$n\" -lt 8 ] && [ \"$(stat -c '%%d:%%i' %s 2>/dev/null)\" = \"$I\" ]; do "
++        "umount %s 2>/dev/null || umount -l %s 2>/dev/null || break; n=$((n+1)); done; fi; "
+         "X=$(cat %s 2>/dev/null); case \"$X\" in 0|1) echo \"$X\" > /sys/kernel/security/xpin/enforce 2>/dev/null || exit 25;; esac; "
+         "rm -f %s; R=$(sha256sum %s 2>/dev/null | awk '{print $1}'); "
+         "[ \"$R\" = '%s' ] || { echo PREPARE_CLEANUP_VERIFY_FAILED; exit 26; }; echo PREPARE_CLEANUP_OK"
+-    ) % (AMD30012_LIB, AMD30012_COPY, AMD30012_LIB, AMD30012_LIB, xpin_state,
+-         xpin_state, AMD30012_LIB, AMD30012_ORIG_SHA)
++    ) % (AMD30012_LIB, AMD30012_COPY, AMD30012_LIB, AMD30012_LIB, AMD30012_LIB,
++         xpin_state, AMD30012_COPY, AMD30012_LIB, AMD30012_ORIG_SHA)
+     ok, out, err = ssh_ok(cmd, timeout=60)
+     return ok and "PREPARE_CLEANUP_OK" in (out or ""), (out or err).strip()
+ 
+@@ -410,6 +412,15 @@
+         steps.append({"step": "summon 重启保护预检", "ok": True, "detail": "已匹配并挂载"})
+     else:
+         steps.append({"step": "AMD 300.12 重启补丁预检", "ok": True, "detail": "精确 SHA-256 与挂载回读通过"})
++        # QtCarStartup also maps libQtCarUtils and is not covered by the
++        # qtcar/qtcar-vehicle restarts below.  It starts before the bind mount
++        # on a normal boot, so reload it now to pick up the patched restarter.
++        ok, o, e = ssh_ok("sv restart qtcar-startup 2>/dev/null; sleep 5; echo restarted", timeout=45)
++        steps.append({"step": "重启 qtcar-startup（加载 libQtCarUtils 补丁）",
++                      "ok": ok, "detail": (o or e).strip()[-160:]})
++        if not ok:
++            _amd30012_restore()
++            return {"ok": False, "msg": "重启 qtcar-startup 失败，已撤销 AMD 适配", "steps": steps}
+ 
+     ka = _keepalive_rendered(is_amd30012)
+     cmd = ("mkdir -p %s && printf '%%s' %s | base64 -d > %s && chmod 755 %s && "
+@@ -486,6 +497,20 @@
+             healthy = ok and mcu_mod._service_is_running(o)
+             steps.append({"step": "启动并稳定性验证 %s" % svc, "ok": healthy,
+                           "detail": (o or e).strip()[-200:] or "服务未报告稳定 run 状态"})
++
++    if is_amd30012:
++        # The first write right after service start is often reverted once by
++        # the settling config pipeline (QtCarStartup included).  Once services
++        # are stable, clear the give-up markers and let the keepalive re-assert
++        # VAPI_autopilot; wait long enough to observe it actually holds.
++        okv, ov, ev = ssh_ok(
++            "for i in 1 2; do rm -f %s/.vapi.gaveup %s/.vapi.retry %s/.vapi.next; sleep 35; "
++            "V=$(%s 2>/dev/null | grep -E '^VAPI_autopilot,' | head -1 | cut -d, -f2); "
++            "[ \"$V\" = Enhanced ] && break; done; echo VAPI=$V"
++            % (EAP_DIR, EAP_DIR, EAP_DIR, LDVS), timeout=200)
++        steps.append({"step": "AMD 300.12 保持 VAPI_autopilot=Enhanced",
++                      "ok": okv and "VAPI=Enhanced" in (ov or ""),
++                      "detail": (ov or ev).strip()[-120:]})
+ 
+     if do_autostart:
+         hok, hdet = _install_autostart_hook()
+diff -ru -x __pycache__ /tmp/repo-review/SZK01010101010101_tesla-rootssh/mac/mcu_mod.py /Users/keh4l/Documents/Github/t2can-universal-unlock/tesla-backup-2027-01-01/szk/szk-mac/mcu_mod.py
+--- /tmp/repo-review/SZK01010101010101_tesla-rootssh/mac/mcu_mod.py	2026-12-31 23:38:55
++++ /Users/keh4l/Documents/Github/t2can-universal-unlock/tesla-backup-2027-01-01/szk/szk-mac/mcu_mod.py	2027-01-01 03:07:56
+@@ -38,8 +38,8 @@
+     return sshkey.ensure() and sshkey.path("id_tesla")
+ 
+ 
+-SSH_PORT = "2200"
+-TARGET = "root@127.0.0.1"
++SSH_PORT = "22"
++TARGET = "root@100.118.39.82"
+ 
+ # Windows 的 OpenSSH 没有 /dev/null，用 NUL
+ KNOWN_HOSTS = "NUL" if os.name == "nt" else "/dev/null"
+@@ -194,7 +194,17 @@
+ 
+ 
+ def ssh(cmd, timeout=90):
+-    args = [_ssh_exe(), "-i", _key_path(), "-p", SSH_PORT,
++    if os.environ.get("SZ_LOCAL") == "1":
++        # Run directly on the head unit (used by the self-contained USB agent).
++        try:
++            p = subprocess.run(["/bin/sh", "-c", _PATH_PREFIX + cmd],
++                               capture_output=True, text=True, timeout=timeout)
++            return p.returncode, p.stdout, p.stderr
++        except subprocess.TimeoutExpired:
++            return 124, "", "timeout %ss" % timeout
++        except Exception as e:
++            return 1, "", str(e)
++    args = [_ssh_exe(), "-p", SSH_PORT,
+             "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=" + KNOWN_HOSTS,
+             "-o", "ConnectTimeout=8", "-o", "BatchMode=yes",
+             TARGET, _PATH_PREFIX + cmd]
+@@ -2095,9 +2105,25 @@
+         summon = guard.get("groups", {}).get("summon", {})
+         noelon = guard.get("groups", {}).get("noelon", {})
+         if summon.get("state") != "on" or not summon.get("mounted"):
+-            return _done({"ok": False, "msg": "A 区未启用：请先启用并确认 summon 组的‘配置变化不自动重启’补丁已挂载",
+-                          "steps": [{"step": "summon 重启保护预检", "ok": False,
+-                                     "detail": "state=%s mounted=%s" % (summon.get("state"), summon.get("mounted"))}]})
++            # AMD 300.12: the dedicated summon30012 group has no config-change
++            # restart patch; EAP's libQtCarUtils restartProcess patch provides
++            # the same protection. Accept it only when the exact patched hash
++            # is live on the car.
++            eap_guard = False
++            eap_detail = "EAP patch not verified"
++            try:
++                import eap_mod
++                okh, oh, eh = ssh_ok("sha256sum %s 2>/dev/null | awk '{print $1}'" % eap_mod.AMD30012_LIB, timeout=20)
++                got_hash = (oh or "").strip()
++                eap_guard = okh and got_hash == eap_mod.AMD30012_PATCHED_SHA
++                eap_detail = "libQtCarUtils=%s" % (got_hash or (eh or "?"))
++            except Exception as exc:
++                eap_detail = "EAP check failed: %s" % exc
++            if not eap_guard:
++                return _done({"ok": False, "msg": "A 区未启用：请先启用并确认 summon 组的‘配置变化不自动重启’补丁已挂载",
++                              "steps": [{"step": "summon 重启保护预检", "ok": False,
++                                         "detail": "state=%s mounted=%s; %s" % (summon.get("state"), summon.get("mounted"), eap_detail)}]})
++            steps.append({"step": "AMD 300.12 EAP 重启保护预检", "ok": True, "detail": eap_detail})
+         # noelon 只在它还会桩化 hermes-livestream 时才与实时画面冲突；现行 noelon
+         # 已保留该服务，可与 A 区共存。按 noelon 的目标清单判断，别一刀切拒绝。
+         if noelon.get("state") == "on" and HERMES_SVC in getattr(car_patch, "NOELON_SVCS", []):
+@@ -2340,7 +2366,7 @@
+     if not tunnel_up():
+         return {"ok": False, "msg": "SSH 隧道未连通"}
+     dst = os.path.join(tempfile.gettempdir(), "QtCarServer")
+-    args = [_scp_exe(), "-i", _key_path(), "-P", SSH_PORT,
++    args = [_scp_exe(), "-P", SSH_PORT,
+             "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=" + KNOWN_HOSTS,
+             "-o", "ConnectTimeout=8", "-o", "BatchMode=yes",
+             "%s:%s" % (TARGET, BINPATH), dst]
+diff -ru -x __pycache__ /tmp/repo-review/SZK01010101010101_tesla-rootssh/mac/tesla_groups.py /Users/keh4l/Documents/Github/t2can-universal-unlock/tesla-backup-2027-01-01/szk/szk-mac/tesla_groups.py
+--- /tmp/repo-review/SZK01010101010101_tesla-rootssh/mac/tesla_groups.py	2026-12-31 23:38:55
++++ /Users/keh4l/Documents/Github/t2can-universal-unlock/tesla-backup-2027-01-01/szk/szk-mac/tesla_groups.py	2027-01-01 03:07:56
+@@ -201,3 +201,15 @@
+ ]
+ 
+ BY_ID = {g["id"]: g for g in GROUPS}
++
++# Local 300.12 adaptation: base 200.11 groups are replaced by the dedicated
++# *30012 groups on AMD 2026.26.300.12.  Without this, the shared-site conflict
++# check rejects theater30012/drivemodes30012/summon30012 against the base group
++# definitions even when the base groups are not enabled.
++for _g in GROUPS:
++    if _g["id"] in ("theater", "drivemodes", "summon"):
++        for _p in _g["patches"]:
++            _sb = _p.setdefault("skip_builds", [])
++            if "amd30012" not in _sb:
++                _sb.append("amd30012")
++            _p["skip_reason"] = "amd30012 uses the dedicated %s30012 group" % _g["id"]

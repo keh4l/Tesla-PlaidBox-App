@@ -6,6 +6,8 @@ PlaidBox 自定义软件源与原生功能封装：
 - **SZK 车机补丁**：用一个管理器应用承载各功能开关；按组应用/回滚、记录状态并处理重启后的恢复。
 
 > 项目刚创建，当前为仓库骨架，安装包和应用实现将按 `docs/architecture.md` 逐步补齐。
+>
+> **新会话请先读**：[`docs/status.md`](docs/status.md)（车辆/验证状态与交接）、[`reference/incident-2027-01-01.md`](reference/incident-2027-01-01.md)（SZK 故障记录）、[`docs/feature-catalog.md`](docs/feature-catalog.md)（功能 ID 与依赖）、[`reference/README.md`](reference/README.md)（参考资料索引）。
 
 ## 目标平台
 

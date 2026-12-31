@@ -1,0 +1,11 @@
+--- /tmp/repo-review/allplay-tesla/scripts/build-ffmpeg.sh	2027-01-01 02:04:23
++++ /Users/keh4l/allplay-build/allplay-tesla/scripts/build-ffmpeg.sh	2027-01-01 02:16:46
+@@ -82,6 +82,8 @@
+ trap "rm -rf -- \"$src\"" EXIT
+ tar -xzf "$1/ffmpeg-$2.tar.gz" -C "$src"
+ cd "$src/ffmpeg-$2"
++# glibc 2.39 declares lrintf unconditionally; FFmpeg 6.1.5 inline fallback conflicts.
++sed -i "s/^#if !HAVE_LRINTF$/#if 0/" libavutil/libm.h
+ ./configure --disable-everything --disable-autodetect --disable-shared \
+     --enable-static --enable-pic --disable-debug --disable-doc \
+     --disable-programs --disable-avdevice --disable-avfilter \

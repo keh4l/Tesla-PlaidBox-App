@@ -1,0 +1,11 @@
+{
+  "schema": "tesla-appstore-index/v2",
+  "repo": {
+    "id": "tesla-plaidbox-app",
+    "name": "Tesla PlaidBox Apps",
+    "maintainer": "keh4l",
+    "homepage": "",
+    "updated_at": ""
+  },
+  "packages": []
+}

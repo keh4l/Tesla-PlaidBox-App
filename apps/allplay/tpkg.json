@@ -9,7 +9,7 @@
     "service"
   ],
   "switch_meta": {},
-  "version": "1.0.9",
+  "version": "1.0.10",
   "glyph": "AP",
   "color": "linear-gradient(135deg,#0e7490,#0891b2)",
   "permission_level": "L4",
@@ -47,5 +47,5 @@
     ]
   },
   "min_store_version": "2.9.0",
-  "changelog": "v1.0.9：ensure_deployment 在部署包未变时也会检测并卸载残留的 //deleted AllPlayView 覆盖挂载，避免 rootd 无法重新挂载导致启动失败。 v1.0.8：修复升级时替换 /tmp/allplay-tesla 前未卸载原版 AllPlayView 覆盖挂载的问题，避免挂载源被删除导致 rootd 启动失败；升级/重启后自动启动恢复正常。 v1.0.7：AllPlay 作为 PlaidBox 应用直接部署并注入原版 AllPlay（不再显示单独的 PlaidBox 控制页）；安装/开机自动启动，车机启动器里只出现原版 AllPlay 图标，设置、配对新手机和 CarPlay 界面均为原版。 v1.0.6：移除上游 allplay-rootd 的蓝牙切换驻车门控（park-not-confirmed），行车/未 Ready 时 CarPlay 蓝牙也能完成切换，不再一直显示“切换中”。 v1.0.5：开启行车可用（webapp.json allowInDrive=true、runtime.allow_in_drive=true），D 挡行车期间不再被系统暂停或取消固定，可在行驶中使用 AllPlay。 v1.0.4：按车机启动器规范修正应用图标尺寸为 160×160（内容 82×82 居中，与其他 PlaidBox 应用一致）。 v1.0.3：重做控制页 UI/UX，改为接近原版 AllPlay 的一键启动与开关式控制：CarPlay 蓝牙、Wi‑Fi 热点、屏蔽 OTA 更新、共享 SIM 流量均可直接切换，移除操作确认弹窗，技术详情与日志折叠显示；启动/重启仍不受挡位/车速阻断。"
+  "changelog": "v1.0.10：修复车机上 jq 受 AppArmor 限制无法按路径读取状态/清单文件导致状态接口缺少 version/phase 的问题（改为 stdin 传入）。 v1.0.9：ensure_deployment 在部署包未变时也会检测并卸载残留的 //deleted AllPlayView 覆盖挂载，避免 rootd 无法重新挂载导致启动失败。 v1.0.8：修复升级时替换 /tmp/allplay-tesla 前未卸载原版 AllPlayView 覆盖挂载的问题，避免挂载源被删除导致 rootd 启动失败；升级/重启后自动启动恢复正常。 v1.0.7：AllPlay 作为 PlaidBox 应用直接部署并注入原版 AllPlay（不再显示单独的 PlaidBox 控制页）；安装/开机自动启动，车机启动器里只出现原版 AllPlay 图标，设置、配对新手机和 CarPlay 界面均为原版。 v1.0.6：移除上游 allplay-rootd 的蓝牙切换驻车门控（park-not-confirmed），行车/未 Ready 时 CarPlay 蓝牙也能完成切换，不再一直显示“切换中”。 v1.0.5：开启行车可用（webapp.json allowInDrive=true、runtime.allow_in_drive=true），D 挡行车期间不再被系统暂停或取消固定，可在行驶中使用 AllPlay。 v1.0.4：按车机启动器规范修正应用图标尺寸为 160×160（内容 82×82 居中，与其他 PlaidBox 应用一致）。 v1.0.3：重做控制页 UI/UX，改为接近原版 AllPlay 的一键启动与开关式控制：CarPlay 蓝牙、Wi‑Fi 热点、屏蔽 OTA 更新、共享 SIM 流量均可直接切换，移除操作确认弹窗，技术详情与日志折叠显示；启动/重启仍不受挡位/车速阻断。"
 }

@@ -4,6 +4,7 @@
 
 ## 本地实现与最近状态（2027-01-01）
 
+- 2027-01-02 车机兼容修复：jq 调用改为 stdin 传入（车机 AppArmor 禁止 jq 按路径读取应用文件，原导致 SZK 报「SZK 功能清单缺失或格式无效」、AllPlay 状态缺 version/phase）；SZK 打包的 Python 运行时改为在可执行的 /tmp tmpfs 解包执行（车机 /opt/games/usr 为 noexec 挂载）。AllPlay 1.0.10 / SZK 0.2.6。
 - 2027-01-02 残留挂载自愈：`ensure_deployment` 在部署包哈希未变时也检测并卸载 `//deleted` 覆盖挂载。AllPlay 1.0.9。
 - 2027-01-02 升级挂载修复：`unmount_overlay` 识别 tmpfs bind mount 的 root 路径与 `//deleted` 残留；`ensure_deployment` 替换 `/tmp/allplay-tesla` 前先卸载 `/usr/tesla/UI/apps`，避免删除挂载源导致 rootd 启动失败。AllPlay 1.0.9。
 - 2027-01-02 原版化：AllPlay 包改为无 Dock 的 L4 组件并自动启动，直接部署/注入原版 AllPlay，启动器里只出现原版 AllPlay（含设置、配对新手机），不再显示单独控制页。AllPlay 1.0.9。

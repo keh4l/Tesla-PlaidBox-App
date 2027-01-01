@@ -61,6 +61,33 @@ def write_exec(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
+def make_restricted_jq(bin_dir: Path) -> None:
+    """Install a jq wrapper that mimics the car's AppArmor profile.
+
+    On the car, /usr/bin/jq runs under an AppArmor profile that denies jq
+    opening app files by path; jq still works when JSON arrives on stdin.
+    This wrapper fails the same way when any argument names an existing file.
+    """
+    real = shutil.which("jq")
+    if not real:
+        raise AssertionError("jq is required to run the local test suite")
+    write_exec(
+        bin_dir / "jq",
+        f"""#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        -*) continue ;;
+    esac
+    if [ -f "$arg" ]; then
+        printf 'jq: error: Could not open file %s: Permission denied\\n' "$arg" >&2
+        exit 2
+    fi
+done
+exec "{real}" "$@"
+""",
+    )
+
+
 def add_tar_file(tf: tarfile.TarFile, name: str, data: bytes, mode: int = 0o755) -> None:
     info = tarfile.TarInfo(name)
     info.size = len(data)
@@ -326,7 +353,7 @@ class PackageShapeTests(unittest.TestCase):
                 self.assertLessEqual(int.from_bytes(store_icon[16:20], "big"), 256)
                 self.assertLessEqual(int.from_bytes(store_icon[20:24], "big"), 256)
                 if app_id == "tesla-plaidbox.allplay":
-                    self.assertEqual(meta["version"], "1.0.9")
+                    self.assertEqual(meta["version"], "1.0.10")
                     payload = tf.extractfile(
                         f"{app_id}/payload/allplay-tesla-deploy.tar.gz"
                     ).read()
@@ -334,7 +361,7 @@ class PackageShapeTests(unittest.TestCase):
                     expected_hash = tf.extractfile(f"{app_id}/payload.sha256").read().decode().strip()
                     self.assertEqual(expected_hash, ALLPLAY_PAYLOAD_SHA)
                 else:
-                    self.assertEqual(meta["version"], "0.2.5")
+                    self.assertEqual(meta["version"], "0.2.6")
                     for core in SZK_CORE_FILES:
                         self.assertIn(f"{app_id}/runtime/szk/{core}", names)
                     for required in (
@@ -783,6 +810,81 @@ else:
         self.assertEqual(result.returncode, 2)
         self.assertEqual(data["code"], "invalid_action")
         self.assertEqual(self.calls(), [])
+
+    def test_catalog_check_and_bootstrap_work_with_restricted_jq(self):
+        app = self.root / "fake-app"
+        (app / "http").mkdir(parents=True)
+        (app / "backend").mkdir(parents=True)
+        (app / "runtime/szk").mkdir(parents=True)
+        (app / "payload").mkdir(parents=True)
+        (app / "http/features.json").write_text('{"features": []}\n', encoding="utf-8")
+        manager = app / "backend/szk_manager.py"
+        manager.write_text("# stub manager used only by this helper test\n", encoding="utf-8")
+        manager.chmod(0o755)
+        (app / "backend/local_backend.py").write_text("# stub local backend\n", encoding="utf-8")
+        (app / "runtime/szk/mcu_mod.py").write_text("", encoding="utf-8")
+        (app / "runtime/szk/catalog.tsv").write_text("stub\n", encoding="utf-8")
+        dummy_python = (
+            b"#!/bin/sh\n"
+            b"printf '{\"ok\":true,\"runtime_enabled\":true,\"source\":\"dummy-runtime\"}\\n'\n"
+        )
+        archive = app / "payload/szk-python.tar.gz"
+        with tarfile.open(archive, "w:gz") as tf:
+            info = tarfile.TarInfo("python/bin/python3")
+            info.size = len(dummy_python)
+            info.mode = 0o755
+            tf.addfile(info, io.BytesIO(dummy_python))
+        (app / "payload.sha256").write_text(digest(archive) + "\n", encoding="utf-8")
+        fakebin = self.root / "restricted-bin"
+        make_restricted_jq(fakebin)
+        env = self._uninstall_env(app)
+        env["PATH"] = str(fakebin) + os.pathsep + env.get("PATH", "")
+        szkctl = str(ROOT / "apps/szk-patches/backend/szkctl.sh")
+        boot = run(["/bin/bash", szkctl, "__bootstrap"], env=env, text=True, capture_output=True)
+        self.assertEqual(boot.returncode, 0, boot.stderr)
+        boot_data = json.loads(boot.stdout)
+        self.assertTrue(boot_data["ok"], boot_data)
+        self.assertTrue(boot_data["prepared"], boot_data)
+        status = run(["/bin/bash", szkctl, "status"], env=env, text=True, capture_output=True)
+        self.assertEqual(status.returncode, 0, status.stderr)
+        status_data = json.loads(status.stdout)
+        self.assertTrue(status_data["ok"], status_data)
+        self.assertEqual(status_data["source"], "dummy-runtime")
+
+        # A catalog that really is invalid still reports missing_catalog.
+        (app / "http/features.json").write_text('{"features": {}}\n', encoding="utf-8")
+        bad = run(["/bin/bash", szkctl, "status"], env=env, text=True, capture_output=True)
+        self.assertEqual(bad.returncode, 1)
+        bad_data = json.loads(bad.stdout)
+        self.assertEqual(bad_data["code"], "missing_catalog")
+
+    def test_on_uninstall_fallback_reads_job_json_with_restricted_jq(self):
+        app = self._fake_app_copy()
+        data_dir = self.root / "opt/games/usr/appstore/var/tesla-plaidbox.szk-patches"
+        data_dir.mkdir(parents=True)
+        job = {
+            "id": "active-job", "state": "running", "action": "apply", "arg": "vent",
+            "feature_id": "vent", "requested_at": "2027-01-01T00:00:00Z",
+            "worker_pid": os.getpid(),
+        }
+        (data_dir / "job.json").write_text(json.dumps(job) + "\n", encoding="utf-8")
+        fakebin = self.root / "restricted-bin"
+        make_restricted_jq(fakebin)
+        env = self._uninstall_env(app)
+        env["PATH"] = str(fakebin) + os.pathsep + env.get("PATH", "")
+        result = run(
+            ["/bin/bash", str(app / "backend/helper.sh"), "on-uninstall"],
+            env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["uninstall_state"], "active_job_preserved")
+        self.assertTrue(data_dir.is_dir())
+        marker = json.loads((data_dir / "uninstall.json").read_text(encoding="utf-8"))
+        self.assertEqual(marker["state"], "active_job_preserved")
+        self.assertEqual(marker["job_id"], "active-job")
+        self.assertEqual(marker["active_job"]["id"], "active-job")
+        self.assertEqual(marker["active_job"]["worker_pid"], os.getpid())
 
 
 class FakeSzkBackend:
@@ -1805,6 +1907,20 @@ class AllPlayLifecycleTests(unittest.TestCase):
             self.assertEqual(os.readlink(runit / name), str(original_mode))
         self.assertIn(str(target), (self.root / "fake/umount.log").read_text(encoding="utf-8"))
         self.assertFalse((self.root / "opt/games/usr/appstore/var/tesla-plaidbox.allplay").exists())
+
+    def test_status_reports_version_and_phase_with_restricted_jq(self):
+        fakebin = self.root / "restricted-bin"
+        make_restricted_jq(fakebin)
+        self.env["PATH"] = str(fakebin) + os.pathsep + self.env["PATH"]
+        expected_version = json.loads((self.app / "tpkg.json").read_text(encoding="utf-8"))["version"]
+
+        result, data = self.helper("start")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(data["ok"] and data["accepted"], data)
+        running = self.wait_state({"running"})
+        self.assertEqual(running["version"], expected_version)
+        self.assertEqual(running["phase"], "running")
+        self.assertEqual(running["state"], "running")
 
 
 if __name__ == "__main__":

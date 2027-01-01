@@ -26,7 +26,14 @@ fi
 CATALOG="$APP_DIR/http/features.json"
 # Manager data is separate from Chromium's /opt/games/var/WebApp.<id>.
 DATA_DIR="$ROOT/opt/games/usr/appstore/var/$APP_ID"
-RUNTIME_DIR="$DATA_DIR/runtime"
+# The car mounts /opt/games/usr noexec, so the bundled Python runtime (and its
+# shared objects) cannot execute from DATA_DIR there.  On the car keep the
+# runtime on the exec-capable /tmp tmpfs; test roots keep it under DATA_DIR.
+if [ -n "$ROOT" ]; then
+    RUNTIME_DIR="$DATA_DIR/runtime"
+else
+    RUNTIME_DIR="/tmp/tesla-plaidbox-szk-patches/runtime"
+fi
 ENGINE_DIR="$DATA_DIR/engine"
 ENGINE_STAMP="$ENGINE_DIR/.source.sha256"
 RUNTIME_LOCK="$DATA_DIR/runtime.lock"
@@ -56,9 +63,11 @@ trap cleanup_runtime_lock EXIT
 uninstall_fallback() {
     local active=0 state="" pid="" tmp="$DATA_DIR/uninstall.json.tmp.$$" now
     now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    if [ -r "$DATA_DIR/job.json" ] && jq -e . "$DATA_DIR/job.json" >/dev/null 2>&1; then
-        state="$(jq -r '.state // ""' "$DATA_DIR/job.json" 2>/dev/null || true)"
-        pid="$(jq -r '.worker_pid // empty' "$DATA_DIR/job.json" 2>/dev/null || true)"
+    # Feed files through stdin: the car's AppArmor profile for /usr/bin/jq
+    # denies jq opening app files itself.
+    if [ -r "$DATA_DIR/job.json" ] && jq -e . < "$DATA_DIR/job.json" >/dev/null 2>&1; then
+        state="$(jq -r '.state // ""' < "$DATA_DIR/job.json" 2>/dev/null || true)"
+        pid="$(jq -r '.worker_pid // empty' < "$DATA_DIR/job.json" 2>/dev/null || true)"
         case "$state" in
             queued|running)
                 if [ -z "$pid" ] || kill -0 "$pid" 2>/dev/null; then
@@ -70,9 +79,9 @@ uninstall_fallback() {
     if [ "$active" -eq 1 ]; then
         mkdir -p "$DATA_DIR" 2>/dev/null || true
         jq -n --arg ts "$now" --arg dir "$DATA_DIR" \
-            --slurpfile job "$DATA_DIR/job.json" \
+            --argjson job "$(cat "$DATA_DIR/job.json" 2>/dev/null)" \
             '{version:1,state:"active_job_preserved",requested_at:$ts,data_dir:$dir,
-              job_id:($job[0].id // null),active_job:$job[0],patches_untouched:true,
+              job_id:($job.id // null),active_job:$job,patches_untouched:true,
               message:"检测到活动 SZK job；保留 DATA_DIR 并写入持久卸载标记；worker 到安全边界后退出，禁止新 job。"}' \
             > "$tmp" 2>/dev/null && mv -f "$tmp" "$DATA_DIR/uninstall.json" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
         jq -n '{ok:true,code:"uninstall_pending",uninstall_state:"active_job_preserved",
@@ -167,7 +176,7 @@ if [ -z "$ROOT" ] && [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-if [ ! -f "$CATALOG" ] || ! jq -e '.features | type == "array"' "$CATALOG" >/dev/null 2>&1; then
+if [ ! -f "$CATALOG" ] || ! jq -e '.features | type == "array"' < "$CATALOG" >/dev/null 2>&1; then
     error_json "SZK 功能清单缺失或格式无效" "missing_catalog"
     exit 1
 fi
@@ -247,7 +256,9 @@ if ! runtime_ready; then
             error_json "SZK 运行时载荷 SHA-256 不匹配" "runtime_payload_hash_mismatch"
             exit 1
         fi
-        tmp_dir="$(mktemp -d "$DATA_DIR/runtime.tmp.XXXXXX" 2>/dev/null)" || {
+        runtime_parent="${RUNTIME_DIR%/*}"
+        mkdir -p "$runtime_parent" 2>/dev/null || true
+        tmp_dir="$(mktemp -d "$runtime_parent/runtime.tmp.XXXXXX" 2>/dev/null)" || {
             printf '%s\n' "无法创建临时目录" > "$RUNTIME_ERROR"
             error_json "无法创建运行时临时目录" "runtime_tmp_failed"; exit 1;
         }

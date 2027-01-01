@@ -128,8 +128,10 @@ sha256_file() {
 state_field() {
     local key="$1" fallback="${2:-}"
     if [ -r "$STATE_FILE" ]; then
+        # stdin, not a path argument: the car's AppArmor profile for
+        # /usr/bin/jq denies jq opening app files itself.
         jq -r --arg key "$key" --arg fallback "$fallback" \
-            '.[$key] // $fallback' "$STATE_FILE" 2>/dev/null || printf '%s' "$fallback"
+            '.[$key] // $fallback' < "$STATE_FILE" 2>/dev/null || printf '%s' "$fallback"
     else
         printf '%s' "$fallback"
     fi
@@ -645,7 +647,7 @@ cmd_status() {
     fi
     radio_values
     if [ -r "$APP_DIR/tpkg.json" ]; then
-        version="$(jq -r '.version // ""' "$APP_DIR/tpkg.json" 2>/dev/null || true)"
+        version="$(jq -r '.version // ""' < "$APP_DIR/tpkg.json" 2>/dev/null || true)"
     fi
     jq -n --arg app "$APP_ID" --arg version "$version" --arg state "$state" \
         --arg phase "$phase" --arg desired "$desired" --arg err "$err" \

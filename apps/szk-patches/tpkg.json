@@ -9,7 +9,7 @@
     "dock"
   ],
   "switch_meta": {},
-  "version": "0.2.5",
+  "version": "0.2.6",
   "glyph": "SZK",
   "color": "linear-gradient(135deg,#b45309,#1e293b)",
   "permission_level": "L4",
@@ -47,5 +47,5 @@
     ]
   },
   "min_store_version": "2.9.0",
-  "changelog": "v0.2.5：开启行车可用（webapp.json allowInDrive=true、runtime.allow_in_drive=true），行车期间不再被系统暂停或隐藏。 v0.2.4：按车机启动器规范修正应用图标尺寸为 160×160（内容 82×82 居中，与其他 PlaidBox 应用一致）。 v0.2.3：移除 apply/revert/restore 的 P 挡/零速硬门控；parking_gate 保留为纯诊断信息，lv 返回 <invalid>、非 P 挡或非零速不再阻止操作；自动恢复关闭、EAP/A 区不自动恢复、不自动应用补丁、卸载不自动回滚等边界保持不变。"
+  "changelog": "v0.2.6：修复车机上 jq 受 AppArmor 限制无法按路径读取应用文件导致「SZK 功能清单缺失或格式无效」的问题（改为 stdin 传入）；由于车机 /opt/games/usr 为 noexec 挂载，打包的 Python 运行时改为在可执行的 /tmp 下解包并执行，SZK 管理器可正常打开并查询状态。 v0.2.5：开启行车可用（webapp.json allowInDrive=true、runtime.allow_in_drive=true），行车期间不再被系统暂停或隐藏。 v0.2.4：按车机启动器规范修正应用图标尺寸为 160×160（内容 82×82 居中，与其他 PlaidBox 应用一致）。 v0.2.3：移除 apply/revert/restore 的 P 挡/零速硬门控；parking_gate 保留为纯诊断信息，lv 返回 <invalid>、非 P 挡或非零速不再阻止操作；自动恢复关闭、EAP/A 区不自动恢复、不自动应用补丁、卸载不自动回滚等边界保持不变。"
 }

@@ -5,9 +5,9 @@
 ## 本地实现与最近状态（2027-01-01）
 
 - 完成 `tesla-appstore-index/v2` 构建链：`scripts/build_app.py`、`scripts/build_index.py`、`scripts/build-*.sh`；索引默认基址为 `https://keh4l.github.io/Tesla-PlaidBox-App`，生成 `source/index.json`、`source/index.json.sig` 与两个包。
-- AllPlay（`tesla-plaidbox.allplay` v1.0.1 本地构建，线上仍为 1.0.0）应用包已完成本地实现：Web 控制页、L4 helper、伴生 service、日志、蓝牙/热点请求、卸载清理；内置 `reference/allplay` 的 300.12 部署包并在构建/运行时双重校验。
+- AllPlay（`tesla-plaidbox.allplay` v1.0.1 已发布，线上保留 1.0.0）应用包已完成本地实现：Web 控制页、L4 helper、伴生 service、日志、蓝牙/热点请求、卸载清理；内置 `reference/allplay` 的 300.12 部署包并在构建/运行时双重校验。
 - AllPlay 首次 L4 安装不会自动启动：控制页显示“等待首次启动”，用户手动点击启动后才写入 `user-started`。启动与重启会先检查 `VAPI_shiftState=P`、`VAPI_vehicleSpeed=0`，否则返回 `park_required`；启动/重启/停止界面均有 Ready + P 挡提醒。
-- SZK 管理器（`tesla-plaidbox.szk-patches` v0.2.2 本地构建，线上仍为 0.2.1）已接入打包的 SZK 核心引擎和 CPython 3.11.18 运行时，在车机本地 root 执行（`SZ_LOCAL=1`）；`apply`/`revert`/`switch-status` 按功能 ID 调用真实引擎，UI 显示实际状态。运行时不经过 Mac SSH/Tailscale。
+- SZK 管理器（`tesla-plaidbox.szk-patches` v0.2.2 已发布，线上保留 0.2.1）已接入打包的 SZK 核心引擎和 CPython 3.11.18 运行时，在车机本地 root 执行（`SZ_LOCAL=1`）；`apply`/`revert`/`switch-status` 按功能 ID 调用真实引擎，UI 显示实际状态。运行时不经过 Mac SSH/Tailscale。
 - SZK 操作的引擎调用在后台 worker 中执行，helper 立即返回 job 并供 UI 轮询，避免 PlaidBox 12 秒 helper 超时；同一时间只允许一个 SZK 操作。服务启动只做运行时解包预热，不自动恢复补丁。
 - SZK 依赖/共享副本保护：EAP 先于 A 区；EAP 变更前需回滚 A 区；`mcu` 与 `webcam_full` 按共享副本顺序检查；`mcu` 包含 `live`；`webcam_full` 回滚会联动 `mcu`/`live`。自动恢复关闭；手动 `restore confirm` 只恢复记录的 B/C 区，EAP/A 区排除。
 - SZK 0.2.2 写入硬门控（自 0.2.1 引入）：`apply`、`restore`、`revert` 在本地后端检查 `/usr/local/bin/lv VAPI_shiftState` 必须为 `P`、`/usr/local/bin/lv VAPI_vehicleSpeed` 必须为 `0`；解析兼容引号/空白；`lv` 缺失、超时、退出码非零、空输出、非 P 或非零速均 fail-closed，返回 `park_required` 及原因。UI 的 Ready + P 提示不替代后端检查。本阶段不提供非 P 挡紧急回滚。
@@ -16,11 +16,11 @@
 - 重装/升级启动清理：`service/run` 的 `__bootstrap` 在运行时与引擎副本就绪后调用 manager `__startup`，并在 queue lock 下检查 `uninstall.json`、`job.json` 和 worker PID。marker 为 `worker_exited` 且无活动 worker 时，删除 marker 与旧 job 状态（记录 `startup.json`）并允许新操作；marker 为 `active_job_preserved`、worker 仍活动或 marker 状态未知时保留 blocker 等 worker 退出。
 - SZK status 仍为同步实现；响应新增 `status_duration_ms`、`status_timing`（分模块毫秒、12s 预算、near/over 标志），并写入 `$DATA_DIR/status-timing.json`。尚未在车机实测 12s 桥接超时；实车测量后再决定是否改异步/cache，当前未凭猜测重构。
 - 卸载策略保持：卸载管理器不自动回滚已应用补丁，也不修改 `/home/tesla/.trs_state.json`；卸载前必须逐项回滚。没有加入自动回滚，也没有加入 EAP 后置保持。
-- AllPlay 1.0.1 包：2,072,626 B，SHA-256 `655fbeae01a192047044cd075b05cd5af3d9b8f65ee898a931c930003d02de2f`（本地构建；待发布；线上仍为 1.0.0）。
+- AllPlay 1.0.1 包：2,072,626 B，SHA-256 `655fbeae01a192047044cd075b05cd5af3d9b8f65ee898a931c930003d02de2f`（已发布；在线验签及包大小/哈希与索引一致；线上保留 1.0.0）。
 - 兼容范围调整：AllPlay 1.0.1 与 SZK 0.2.2 的 `tpkg compatibility` 均为 `fw_min=2026.26.300`、`fw_max=2026.26.300.12`；SZK 仍使用 `build_profile=amd30012` 锁定写入；当前 DATA_DIR 保持 `/opt/games/usr/appstore/var/tesla-plaidbox.szk-patches`，不使用 `/home` 方案。
-- SZK 0.2.2 包：44,743,309 B，SHA-256 `78fd8bce74b8ea13134da585351b12e3f6534cbc2f95a410a809e5bb8cdab96d`（本地构建；待发布；线上仍为 0.2.1）。
+- SZK 0.2.2 包：44,743,309 B，SHA-256 `78fd8bce74b8ea13134da585351b12e3f6534cbc2f95a410a809e5bb8cdab96d`（已发布；在线验签及包大小/哈希与索引一致；线上保留 0.2.1）。
 - `features.json` 已按当前 noelon 行为修正：保留 `hermes-livestream`，`mcu`/`live`/`webcam_full`/`noflash` 不再标记 noelon 冲突；所有高风险项统一标记 `requires_revalidation: true`。
-- 在线发布已实际完成：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`、`index.json.sig`、包和图标均返回 HTTP 200；索引为 ECDSA P-256 签名，线上包 SHA-256 与索引一致。`.github/workflows/pages.yml` 运行测试、校验 URL/文件哈希/签名后部署 `source/`；`source/pkgs/`、`source/icons/`、索引与签名作为发布产物提交。当前仓库为公开仓库。SZK 0.2.1 已通过 Pages workflow `53102887154` 发布并在线上验证；索引同时保留 0.2.0/0.1.0。
+- 在线发布已实际完成：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`、`index.json.sig`、包和图标均返回 HTTP 200；索引为 ECDSA P-256 签名，线上包 SHA-256 与索引一致。`.github/workflows/pages.yml` 运行测试、校验 URL/文件哈希/签名后部署 `source/`；`source/pkgs/`、`source/icons/`、索引与签名作为发布产物提交。当前仓库为公开仓库。AllPlay 1.0.1 与 SZK 0.2.2 已通过 Pages workflow `53157125630` 发布并在线上验证；索引同时保留 AllPlay 1.0.0 以及 SZK 0.2.1/0.2.0/0.1.0。
 - 索引已用仓库外保存的 ECDSA P-256 密钥签名，公钥指纹 `00557ac77dd0191e7ac5322c4db3dd672e2470445e2a2e1de4038c2d3a836b1e`；私钥不入库。签名源按包请求的 L4 安装，未签名调试源才默认 L1 且需要手动选 L4。
 - 在线源安装流程、签名说明与 1.0.0 → 1.0.1 在线升级测试方案见 `docs/first-run-and-signing.md`。
 - 本地测试 `bash scripts/test-local.sh` 通过（34 项）；覆盖包格式/Pages URL 索引/payload 哈希、ECDSA 签名与校验、AllPlay 生命周期和卸载清理、SZK helper/队列/依赖顺序/手动恢复、`lv` 引号解析与 P/非 P/零速/非零速硬门控、活动 job 卸载/无 job 清理/新 job 阻止/worker 安全边界、重装启动清理与活动/非活动 worker 分支、DATA_DIR 引擎副本在应用目录移除后加载、status 分模块耗时与 telemetry、无 SSH 检查和打包引擎本地执行。

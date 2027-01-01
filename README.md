@@ -5,7 +5,7 @@ PlaidBox 自定义软件源与原生功能封装：
 - **AllPlay（无线 CarPlay）**：以伴生服务形式安装、启动和卸载。
 - **SZK 车机补丁**：用一个管理器应用承载各功能开关；按组应用/回滚、记录状态并处理重启后的恢复。
 
-> 当前在线源：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`（GitHub Pages，ECDSA P-256 签名索引）。AllPlay 1.0.1 与 SZK 管理器 0.2.2 已在本地构建并签名（兼容范围 `2026.26.300`–`2026.26.300.12`），等待发布确认；线上仍为 AllPlay 1.0.0 / SZK 0.2.1。车机安装、卸载和 SZK 操作尚未执行，需先完成只读预检并逐项确认。
+> 当前在线源：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`（GitHub Pages，ECDSA P-256 签名索引）。AllPlay 1.0.1 与 SZK 管理器 0.2.2 已发布（兼容范围 `2026.26.300`–`2026.26.300.12`），线上同时保留 AllPlay 1.0.0 / SZK 0.2.1。车机安装、卸载和 SZK 操作尚未执行，需先完成只读预检并逐项确认。
 >
 > **新会话请先读**：[`docs/status.md`](docs/status.md)（车辆/验证状态与交接）、[`reference/incident-2027-01-01.md`](reference/incident-2027-01-01.md)（SZK 故障记录）、[`docs/feature-catalog.md`](docs/feature-catalog.md)（功能 ID 与依赖）、[`reference/README.md`](reference/README.md)（参考资料索引）。
 
@@ -31,7 +31,7 @@ bash scripts/test-local.sh
 
 产物在 `dist/` 与 `source/pkgs/`，源索引为 `source/index.json`，默认使用 GitHub Pages 基址 `https://keh4l.github.io/Tesla-PlaidBox-App`。`source/pkgs/`、`source/icons/`、`index.json` 和 `index.json.sig` 作为发布产物提交；GitHub Actions 校验测试、文件哈希和签名后部署到 Pages。
 
-在线源安装、签名流程和 1.0.0 → 1.0.1 升级测试方案见 [docs/first-run-and-signing.md](docs/first-run-and-signing.md)。本地 1.0.1/0.2.2 尚未发布。未签名源才会被商店默认降为 L1；当前签名源按包请求的 L4 安装。仓库已公开。
+在线源安装、签名流程和 1.0.0 → 1.0.1 升级测试方案见 [docs/first-run-and-signing.md](docs/first-run-and-signing.md)。1.0.1/0.2.2 已发布。未签名源才会被商店默认降为 L1；当前签名源按包请求的 L4 安装。仓库已公开。
 
 SZK 功能范围包括（实车逐项验证后再按需启用）：`vent`、`otahide`、`fsd`、`drivemodes30012`、`theater30012`、`summon30012`、`sr`、`eap`、`mcu`、`webcam_full`、`noflash`、`noelon` 等。
 

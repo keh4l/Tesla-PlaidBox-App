@@ -49,10 +49,10 @@
       未检测到 PlaidBox 宿主机桥接。请在 PlaidBox 内打开；签名源会按包请求的 L4 安装，未签名调试源默认 L1，需要手动选择或调整为 L4，否则状态与控制接口不可用。
     </div>
     <div class="banner banner-park" id="parkBanner">
-      <b>挡位提醒：</b>启动、重启、停止前请确认车辆处于 Ready + P 挡。启动与重启会在后台核对 P 挡和车速，检查未通过时不会执行。
+      <b>使用提醒：</b>建议在车辆 Ready + P 挡下启动、重启或停止。控制台不会因挡位或车速读数阻止操作；上游蓝牙切换仍要求车辆 Ready + P 挡。
     </div>
     <div class="banner banner-info" id="firstRunBanner" hidden>
-      首次 L4 安装后 AllPlay 保持停止。请确认车辆 Ready + P 挡后，在本页点击“启动”。
+      首次 L4 安装后 AllPlay 保持停止。请在本页点击“启动”。
     </div>
     <div class="banner banner-error" id="errorBanner" hidden></div>
 
@@ -70,7 +70,7 @@
           <button class="btn" id="restartBtn" type="button">重启</button>
           <button class="btn btn-danger" id="stopBtn" type="button">停止</button>
         </div>
-        <p class="hint" id="actionHint">启动、重启、停止前请确认车辆 Ready 且处于 P 挡；启动与重启会在后台再次检查 P 挡和车速，未通过时不会执行。</p>
+        <p class="hint" id="actionHint">建议在车辆 Ready 且处于 P 挡时操作；启动与重启不再检查挡位和车速。</p>
         <div class="pid-grid" aria-label="AllPlay 运行实例">
           <div><span>rootd</span><b id="pidRootd">—</b></div>
           <div><span>USB</span><b id="pidUsb">—</b></div>
@@ -125,7 +125,7 @@
           <span class="chip">iPhone</span>
         </div>
         <ol class="steps">
-          <li><span>01</span><p>车辆处于 <b>Ready + P 挡</b>，打开本页的蓝牙广播与 Wi‑Fi 热点，或到 AllPlay 设置中开启。</p></li>
+          <li><span>01</span><p>建议车辆处于 <b>Ready + P 挡</b>（上游蓝牙切换需要），打开本页的蓝牙广播与 Wi‑Fi 热点，或到 AllPlay 设置中开启。</p></li>
           <li><span>02</span><p>在车机底栏打开 <b>AllPlay</b>，进入设置页点击“配对新手机”。</p></li>
           <li><span>03</span><p>让 iPhone 停留在“设置 → 蓝牙”页面，核对设备名和地址尾号后确认配对，并允许 CarPlay。</p></li>
         </ol>

@@ -317,7 +317,7 @@ class PackageShapeTests(unittest.TestCase):
                 self.assertEqual(meta["app_id"], app_id)
                 self.assertEqual(meta["permission_level"], "L4")
                 if app_id == "tesla-plaidbox.allplay":
-                    self.assertEqual(meta["version"], "1.0.1")
+                    self.assertEqual(meta["version"], "1.0.2")
                     payload = tf.extractfile(
                         f"{app_id}/payload/allplay-tesla-deploy.tar.gz"
                     ).read()
@@ -325,7 +325,7 @@ class PackageShapeTests(unittest.TestCase):
                     expected_hash = tf.extractfile(f"{app_id}/payload.sha256").read().decode().strip()
                     self.assertEqual(expected_hash, ALLPLAY_PAYLOAD_SHA)
                 else:
-                    self.assertEqual(meta["version"], "0.2.2")
+                    self.assertEqual(meta["version"], "0.2.3")
                     for core in SZK_CORE_FILES:
                         self.assertIn(f"{app_id}/runtime/szk/{core}", names)
                     for required in (
@@ -366,15 +366,21 @@ class PackageShapeTests(unittest.TestCase):
                 self.assertIn('id="parkBanner"', html)
                 self.assertIn("首次 L4 安装后 AllPlay 保持停止", html)
                 self.assertIn("等待首次启动", js)
-                self.assertGreaterEqual(js.count("Ready + P 挡"), 3)
+                self.assertIn("不再检查挡位和车速", html)
+                self.assertNotIn("检查未通过时不会执行", html)
+                self.assertNotIn("检查未通过时不会执行", js)
+                self.assertNotIn("park_required", js)
             else:
                 self.assertIn('id="restoreBtn"', html)
                 self.assertIn('id="parkingGateState"', html)
                 self.assertIn("LOCAL ROOT ENGINE", html)
                 self.assertIn("runtime_state", js)
-                self.assertIn("/usr/local/bin/lv", js)
+                self.assertIn("/usr/local/bin/lv", html)
+                self.assertIn("不会阻止 apply、revert 或 restore", html)
                 self.assertIn("卸载管理器", html)
                 self.assertIn("卸载前必须", html)
+                self.assertNotIn("强制检查 P 挡", js)
+                self.assertNotIn("park_required", js)
                 self.assertNotIn("runtime_disabled", js)
                 self.assertNotIn("骨架", html)
         features = json.loads(
@@ -1186,34 +1192,43 @@ class SzkManagerTests(unittest.TestCase):
                 else:
                     os.environ["SZK_CATALOG"] = old_catalog
 
-    def test_hard_parking_gate_blocks_apply_revert_and_restore(self):
-        ok_gate = copy.deepcopy(self.backend.data["parking_gate"])
-        self.backend.data["parking_gate"] = {
-            "ok": False, "code": "park_required", "reason_code": "shift_not_p",
-            "shift": "D", "speed": "0.000", "reason": "当前挡位为 D，需 P 挡",
-            "checked_at": "2027-01-01T00:00:00Z", "duration_ms": 1.0,
-        }
-        status = self.manager.status()
-        vent = self.feature(status, "vent")
-        self.assertFalse(vent["can_apply"])
-        self.assertEqual(vent["apply_block_code"], "park_required")
-        self.assertFalse(self.feature(status, "eap")["can_apply"])
-        self.assertEqual(self.manager.apply("vent")["code"], "park_required")
-        self.backend.data["recorded"] = {"groups": ["vent"]}
-        self.assertEqual(self.manager.restore("confirm")["code"], "park_required")
-        self.assertEqual(self.backend.calls, [])
-
-        self.backend.data["parking_gate"] = ok_gate
-        self.assertTrue(self.manager.apply("vent")["ok"])
-        self.backend.calls.clear()
-        self.backend.data["parking_gate"] = {
-            "ok": False, "code": "park_required", "reason_code": "speed_not_zero",
-            "shift": "P", "speed": "0.500", "reason": "当前车速为 0.500，需为 0",
-            "checked_at": "2027-01-01T00:00:00Z", "duration_ms": 1.0,
-        }
-        reverted = self.manager.revert("vent")
-        self.assertEqual(reverted["code"], "park_required")
-        self.assertEqual(self.backend.calls, [])
+    def test_parking_gate_is_diagnostic_and_never_blocks(self):
+        gates = [
+            {
+                "ok": False, "code": "diagnostic", "reason_code": "shift_not_p",
+                "shift": "D", "speed": "0.000", "reason": "当前挡位为 D，需 P 挡",
+                "checked_at": "2027-01-01T00:00:00Z", "duration_ms": 1.0,
+            },
+            {
+                "ok": False, "code": "diagnostic", "reason_code": "speed_not_zero",
+                "shift": "P", "speed": "0.500", "reason": "当前车速为 0.500，需为 0",
+                "checked_at": "2027-01-01T00:00:00Z", "duration_ms": 1.0,
+            },
+            {
+                "ok": False, "code": "diagnostic", "reason_code": "lv_empty_output",
+                "shift": "<invalid>", "speed": "<invalid>", "reason": "读取 VAPI_shiftState 返回空或格式无效",
+                "checked_at": "2027-01-01T00:00:00Z", "duration_ms": 1.0,
+            },
+        ]
+        for gate in gates:
+            self.backend.data["parking_gate"] = copy.deepcopy(gate)
+            status = self.manager.status()
+            vent = self.feature(status, "vent")
+            self.assertTrue(vent["can_apply"], gate)
+            self.assertEqual(vent["apply_block_code"], "", gate)
+            self.assertTrue(self.feature(status, "eap")["can_apply"], gate)
+            self.assertTrue(status["parking_gate"]["diagnostic_only"])
+            self.assertFalse(any("挡位" in w or "门控" in w for w in status["warnings"]), status["warnings"])
+            self.assertTrue(self.manager.apply("vent")["ok"], gate)
+            self.assertTrue(self.manager.revert("vent")["ok"], gate)
+            self.backend.data["recorded"] = {"groups": ["vent"]}
+            restored = self.manager.restore("confirm")
+            self.assertTrue(restored["ok"], (gate, restored))
+            self.assertEqual(restored["code"], "ok", (gate, restored))
+            self.assertEqual(restored["parking_gate"].get("reason_code"), gate["reason_code"])
+            self.backend.data["recorded"] = {}
+            self.backend.data["car_patch"]["groups"]["vent"]["state"] = "off"
+            self.backend.data["car_patch"]["groups"]["vent"]["mounted"] = False
 
     def test_startup_cleanup_handles_marker_and_worker_states(self):
         with tempfile.TemporaryDirectory(prefix="plaidbox-szk-startup-") as td:
@@ -1370,43 +1385,56 @@ esac
             self.assertEqual(result["code"], "ok")
             self.assertEqual(result["shift"], "P")
 
-    def test_non_p_and_nonzero_speed_fail_closed(self):
+    def test_non_p_and_nonzero_speed_are_diagnostic_only(self):
         result = self.check('"D"', '"0.000"')
         self.assertFalse(result["ok"])
-        self.assertEqual(result["code"], "park_required")
+        self.assertEqual(result["code"], "diagnostic")
         self.assertEqual(result["reason_code"], "shift_not_p")
         result = self.check('"P"', '"0.500"')
         self.assertFalse(result["ok"])
+        self.assertEqual(result["code"], "diagnostic")
         self.assertEqual(result["reason_code"], "speed_not_zero")
         result = self.check('"P"', '"-0.001"')
         self.assertFalse(result["ok"])
+        self.assertEqual(result["code"], "diagnostic")
         self.assertEqual(result["reason_code"], "speed_not_zero")
+        invalid = self.check('"<invalid>"', '"<invalid>"')
+        self.assertFalse(invalid["ok"])
+        self.assertEqual(invalid["code"], "diagnostic")
+        self.assertEqual(invalid["reason_code"], "shift_not_p")
 
-    def test_missing_binary_and_empty_output_fail_closed(self):
+    def test_missing_binary_and_empty_output_are_diagnostic_only(self):
         missing = local_backend.ParkingGate(lv_bin=str(self.root / "no-lv"), timeout=1).check()
         self.assertFalse(missing["ok"])
+        self.assertEqual(missing["code"], "diagnostic")
         self.assertEqual(missing["reason_code"], "lv_missing")
         empty = self.check('"P"', '')
         self.assertFalse(empty["ok"])
+        self.assertEqual(empty["code"], "diagnostic")
         self.assertEqual(empty["reason_code"], "lv_empty_output")
 
-    def test_local_backend_blocks_apply_and_revert_before_engine_call(self):
+    def test_local_backend_applies_and_reverts_despite_failed_gate(self):
         class FailingGate:
             def check(self):
                 return {
-                    "ok": False, "code": "park_required", "reason_code": "shift_not_p",
-                    "shift": "D", "speed": "0.000", "reason": "当前挡位为 D，需 P 挡",
+                    "ok": False, "code": "diagnostic", "reason_code": "lv_empty_output",
+                    "shift": "<invalid>", "speed": "<invalid>", "reason": "读取 VAPI_shiftState 返回空或格式无效",
                 }
+        calls = []
         backend = object.__new__(local_backend.LocalBackend)
         backend._parking_gate = FailingGate()
-        for result in (
-            backend.apply_feature("car_patch_group", "vent"),
-            backend.revert_feature("car_patch_group", "vent"),
-        ):
-            self.assertFalse(result["ok"])
-            self.assertEqual(result["code"], "park_required")
-            self.assertEqual(result["parking_gate"]["reason_code"], "shift_not_p")
-            self.assertEqual(result["steps"], [])
+        backend.car_patch = types.SimpleNamespace(
+            KINDS={"vent"},
+            apply_lib=lambda target, restart=True: (calls.append(("apply", target)), {"ok": True, "msg": "applied"})[1],
+            revert_lib=lambda target: (calls.append(("revert", target)), {"ok": True, "msg": "reverted"})[1],
+        )
+        applied = backend.apply_feature("car_patch_group", "vent")
+        self.assertTrue(applied["ok"], applied)
+        reverted = backend.revert_feature("car_patch_group", "vent")
+        self.assertTrue(reverted["ok"], reverted)
+        self.assertEqual(calls, [("apply", "vent"), ("revert", "vent")])
+        self.assertFalse(backend.parking_gate()["ok"])
+        self.assertEqual(backend.parking_gate()["code"], "diagnostic")
 
     def test_snapshot_reports_gate_and_per_module_timings(self):
         class OkGate:
@@ -1435,6 +1463,16 @@ esac
         snapshot = backend.snapshot(["vent"])
         self.assertTrue(snapshot["parking_gate"]["ok"])
         self.assertTrue(snapshot["eap_guard"])
+        class FailingGate:
+            def check(self):
+                return {"ok": False, "code": "diagnostic", "reason_code": "shift_not_p",
+                        "shift": "D", "speed": "0.000", "reason": "当前挡位为 D，需 P 挡",
+                        "duration_ms": 0.1}
+        backend._parking_gate = FailingGate()
+        snapshot = backend.snapshot(["vent"])
+        self.assertFalse(snapshot["parking_gate"]["ok"])
+        self.assertEqual(snapshot["parking_gate"]["code"], "diagnostic")
+        self.assertFalse(any(e.get("module") == "parking_gate" for e in snapshot["errors"]))
         self.assertGreaterEqual(snapshot["snapshot_duration_ms"], 0.0)
         for module in (
             "car_patch", "mcu", "eap", "sr", "trs_state",
@@ -1582,16 +1620,10 @@ class AllPlayLifecycleTests(unittest.TestCase):
         self.assertEqual(self.status()["state"], "awaiting_user")
         self.assertFalse((self.root / "fake/restart.log").exists())
 
-        # An explicit start is gated on P + zero speed.
+        # An explicit start is no longer blocked by D gear / nonzero speed /
+        # invalid lv output; these values are not read by the controller.
         (self.root / "fake/gear").write_text("D\n", encoding="utf-8")
-        result, data = self.helper("start")
-        self.assertEqual(result.returncode, 1)
-        self.assertFalse(data["ok"])
-        self.assertEqual(data["code"], "park_required")
-        self.assertEqual(self.status()["state"], "park_required")
-        self.assertFalse((self.root / "fake/restart.log").exists())
-        (self.root / "fake/gear").write_text("P\n", encoding="utf-8")
-
+        (self.root / "fake/speed").write_text("0.500\n", encoding="utf-8")
         result, data = self.helper("start")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(data["ok"] and data["accepted"])
@@ -1601,6 +1633,7 @@ class AllPlayLifecycleTests(unittest.TestCase):
         self.assertTrue(running["service_running"])
         self.assertTrue(running["user_started"])
         self.assertGreater(running["pids"]["rootd"], 1)
+        self.assertNotEqual(running["state"], "park_required")
         self.assertTrue((self.root / "tmp/allplay-tesla/restart_media.sh").is_file())
         self.assertTrue((self.root / "run/allplay-manager/allplayctl.sh").is_file())
 
@@ -1646,17 +1679,14 @@ class AllPlayLifecycleTests(unittest.TestCase):
         time.sleep(0.6)
         self.assertEqual(self.status()["state"], "stopped")
 
+        (self.root / "fake/gear").write_text("<invalid>\n", encoding="utf-8")
+        (self.root / "fake/speed").write_text("<invalid>\n", encoding="utf-8")
         result, data = self.helper("start")
         self.assertTrue(data["ok"] and data["accepted"])
         self.wait_state({"running"})
-        # Restart has the same park gate and leaves the running instance intact
-        # when the gate rejects the request.
+        # Restart is not blocked by D gear / nonzero speed either.
         (self.root / "fake/gear").write_text("D\n", encoding="utf-8")
-        result, data = self.helper("restart")
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(data["code"], "park_required")
-        self.assertEqual(self.status()["state"], "running")
-        (self.root / "fake/gear").write_text("P\n", encoding="utf-8")
+        (self.root / "fake/speed").write_text("0.500\n", encoding="utf-8")
         restart_before = len((self.root / "fake/restart.log").read_text(encoding="utf-8").splitlines())
         result, data = self.helper("restart")
         self.assertTrue(data["ok"] and data["accepted"])
@@ -1674,16 +1704,10 @@ class AllPlayLifecycleTests(unittest.TestCase):
         self.assertTrue(data["ok"])
         self.wait_state({"stopped"})
         self.assertFalse((self.root / "opt/games/usr/appstore/var/tesla-plaidbox.allplay/user-stopped").exists())
-        # A new companion service boot must wait for the lifecycle stop, then
-        # require P before it may start AllPlay again.
+        # A new companion service boot waits for the lifecycle stop and then
+        # starts AllPlay again even when gear/speed are D / nonzero.
         (self.root / "fake/gear").write_text("D\n", encoding="utf-8")
-        result, data = self.helper("__service-boot")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(data["ok"])
-        self.assertFalse(data["accepted"])
-        self.assertEqual(data["code"], "park_required")
-        self.assertEqual(self.status()["state"], "park_required")
-        (self.root / "fake/gear").write_text("P\n", encoding="utf-8")
+        (self.root / "fake/speed").write_text("0.500\n", encoding="utf-8")
         result, data = self.helper("__service-boot")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(data["ok"] and data["accepted"], data)

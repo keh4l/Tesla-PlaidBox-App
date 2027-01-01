@@ -45,6 +45,6 @@ bash "$APP/backend/helper.sh" "revert vent"
 bash "$APP/backend/helper.sh" "restore confirm"
 ```
 
-`restore confirm` 只恢复记录中的 B/C 区，EAP 与 A 区不自动恢复。apply/restore/revert 均由后端读取 `/usr/local/bin/lv` 强制校验 P 挡与零速；真实应用/回滚必须在车机 Ready + P 挡并逐项确认后执行。卸载管理器不自动回滚补丁，卸载前需逐项回滚。当前没有连接车机。
+`restore confirm` 只恢复记录中的 B/C 区，EAP 与 A 区不自动恢复。挡位/车速通过 `/usr/local/bin/lv` 读取仅作诊断，不再阻止 apply/restore/revert；真实应用/回滚请在安全停车条件下逐项确认后执行。卸载管理器不自动回滚补丁，卸载前需逐项回滚。当前没有连接车机。
 
 完整故障经验和回滚注意见 `reference/incident-2027-01-01.md`。

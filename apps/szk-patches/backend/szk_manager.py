@@ -289,11 +289,12 @@ class Manager:
             parking_gate = raw_gate
         else:
             parking_gate = {
-                "ok": False, "code": "park_required",
+                "ok": False, "code": "diagnostic",
                 "reason_code": "parking_gate_missing",
-                "reason": "挡位门控状态缺失", "shift": None, "speed": None,
+                "reason": "车辆挡位/车速诊断状态缺失", "shift": None, "speed": None,
             }
-        gate_ok = parking_gate.get("ok") is True
+        parking_gate = dict(parking_gate)
+        parking_gate["diagnostic_only"] = True
         uninstall_marker = _read_uninstall_marker()
         uninstall_pending = uninstall_marker is not None
 
@@ -345,11 +346,6 @@ class Manager:
                     block_apply("uninstall_pending", "检测到持久卸载标记：worker 应在安全边界退出，禁止新操作")
                 if can_revert:
                     block_revert("uninstall_pending", "检测到持久卸载标记：worker 应在安全边界退出，禁止新操作")
-            elif not gate_ok:
-                if can_apply:
-                    block_apply("park_required", parking_gate.get("reason") or "需 P 挡且车速为 0")
-                if can_revert:
-                    block_revert("park_required", parking_gate.get("reason") or "需 P 挡且车速为 0")
 
             if fid == "live" and active_by_id.get("mcu", False):
                 managed_by = "mcu"
@@ -426,8 +422,6 @@ class Manager:
             warnings.append("当前构建未识别为 2026.26.300.12 AMD，写入与回滚已锁定")
         if snapshot.get("eap_guard") is not True:
             warnings.append("EAP Utils 保护未确认；A 区功能的应用被锁定")
-        if not gate_ok:
-            warnings.append("硬性挡位门控未通过：%s" % (parking_gate.get("reason") or "需 P 挡且车速为 0"))
         if uninstall_pending:
             warnings.append("检测到卸载标记，新的 SZK 操作已停用；等待当前 worker 在安全边界退出")
         for obs in observations.values():
@@ -532,7 +526,7 @@ class Manager:
             "build_supported": False,
             "eap_guard_present": False,
             "parking_gate": {
-                "ok": False, "code": "operation_running",
+                "ok": False, "code": "diagnostic", "diagnostic_only": True,
                 "reason_code": "operation_running",
                 "reason": "后台操作进行中，完成后刷新真实状态",
                 "shift": None, "speed": None,
@@ -554,44 +548,6 @@ class Manager:
             },
             "warnings": ["SZK 后台操作进行中，状态将在完成后自动刷新"],
             "errors": [],
-        }
-
-    def _parking_gate_now(self):
-        if self.backend is None:
-            return {
-                "ok": False, "code": "park_required",
-                "reason_code": "backend_unavailable",
-                "reason": self.backend_error or "本地运行时不可用",
-                "shift": None, "speed": None,
-            }
-        gate_method = getattr(self.backend, "parking_gate", None)
-        if callable(gate_method):
-            try:
-                gate = gate_method()
-                if isinstance(gate, dict):
-                    return gate
-            except Exception as exc:  # noqa: BLE001
-                return {
-                    "ok": False, "code": "park_required",
-                    "reason_code": "gate_exception",
-                    "reason": "挡位门控检查异常: %s" % exc,
-                    "shift": None, "speed": None,
-                }
-        try:
-            gate = self.status().get("parking_gate")
-            if isinstance(gate, dict):
-                return gate
-        except Exception as exc:  # noqa: BLE001
-            return {
-                "ok": False, "code": "park_required",
-                "reason_code": "gate_exception",
-                "reason": "挡位门控检查异常: %s" % exc,
-                "shift": None, "speed": None,
-            }
-        return {
-            "ok": False, "code": "park_required",
-            "reason_code": "parking_gate_missing",
-            "reason": "挡位门控状态缺失", "shift": None, "speed": None,
         }
 
     def _uninstall_requested(self):
@@ -785,19 +741,8 @@ class Manager:
                 "skipped": [],
                 "message": "检测到卸载标记，未启动手动恢复",
             }
-        gate = self._parking_gate_now()
-        if gate.get("ok") is not True:
-            return {
-                "ok": False,
-                "code": "park_required",
-                "action": "restore",
-                "manual": True,
-                "parking_gate": gate,
-                "results": [],
-                "skipped": [],
-                "message": "恢复被硬性挡位门控阻止：%s" % (gate.get("reason") or "需 P 挡且车速为 0"),
-            }
         status = self.status()
+        final_gate = status.get("parking_gate") if isinstance(status.get("parking_gate"), dict) else {}
         pending = set(status["pending_restore"])
         safe_order = [
             fid for fid in self._restore_order()
@@ -807,7 +752,6 @@ class Manager:
         results = []
         skipped = []
         aborted = None
-        final_gate = gate
         for fid in safe_order:
             if self._uninstall_requested():
                 aborted = {
@@ -819,13 +763,8 @@ class Manager:
                 continue
             current = self.status()
             current_gate = current.get("parking_gate") if isinstance(current.get("parking_gate"), dict) else {}
-            if current_gate.get("ok") is not True:
+            if current_gate:
                 final_gate = current_gate
-                aborted = {
-                    "code": "park_required",
-                    "message": "恢复过程中挡位门控未通过：%s" % (current_gate.get("reason") or "需 P 挡且车速为 0"),
-                }
-                break
             item = next(x for x in current["features"] if x["id"] == fid)
             if not item["can_apply"]:
                 skipped.append({"feature_id": fid, "reason": item.get("apply_block_reason") or "当前不允许应用"})

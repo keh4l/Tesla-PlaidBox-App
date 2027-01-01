@@ -56,7 +56,6 @@ PROC_MOUNTINFO="$ROOT/proc/self/mountinfo"
 ROOTD_STATE_FILE="$ROOT/run/allplay-rootd.state"
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/$(basename "${BASH_SOURCE[0]}")"
 LOCK_HELD=0
-PARK_REASON=""
 
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -124,50 +123,6 @@ sha256_file() {
     else
         return 1
     fi
-}
-
-read_lv_value() {
-    local key="$1" out=""
-    [ -x "$LV_BIN" ] || return 1
-    if command -v timeout >/dev/null 2>&1; then
-        out="$(timeout -k 2 4 "$LV_BIN" "$key" 2>/dev/null)" || return 1
-    else
-        out="$("$LV_BIN" "$key" 2>/dev/null)" || return 1
-    fi
-    printf '%s' "$out" | tr -d '"\r' | awk 'NF { sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); print; exit }'
-}
-
-# The AllPlay upstream Bluetooth guard uses the same park definition:
-# VAPI_shiftState == P and VAPI_vehicleSpeed == 0.000. Fail closed when either
-# value is unavailable. "Ready" itself has no confirmed read-only signal here;
-# the UI separately reminds the user to confirm Ready before acting.
-park_confirmed() {
-    local shift speed
-    PARK_REASON=""
-    if [ ! -x "$LV_BIN" ]; then
-        PARK_REASON="缺少 $LV_BIN"
-        return 1
-    fi
-    if ! shift="$(read_lv_value VAPI_shiftState)"; then
-        PARK_REASON="读取 VAPI_shiftState 失败"
-        return 1
-    fi
-    if ! speed="$(read_lv_value VAPI_vehicleSpeed)"; then
-        PARK_REASON="读取 VAPI_vehicleSpeed 失败"
-        return 1
-    fi
-    case "$shift" in
-        P) ;;
-        *)
-            PARK_REASON="当前挡位为 ${shift:-unknown}，未确认 P 挡"
-            return 1
-            ;;
-    esac
-    if ! awk -v s="$speed" 'BEGIN { exit !(s ~ /^[-+]?(0+([.]0+)?|[.]0+)$/) }' </dev/null; then
-        PARK_REASON="当前车速为 ${speed:-unknown}，未确认静止"
-        return 1
-    fi
-    return 0
 }
 
 state_field() {
@@ -411,11 +366,6 @@ worker_start() {
         fi
         state_write running ""
         return 0
-    fi
-    if ! park_confirmed; then
-        state_write park_required "$PARK_REASON"
-        log_line "start skipped: park check failed ($PARK_REASON)"
-        return 1
     fi
     state_write starting ""
     if [ "$force" = "1" ]; then
@@ -661,8 +611,6 @@ cmd_status() {
         state="error"
     elif [ "$phase" = "awaiting_user" ]; then
         state="awaiting_user"
-    elif [ "$phase" = "park_required" ]; then
-        state="park_required"
     elif [ "$sv_on" = "true" ]; then
         state="degraded"
     elif [ "$phase" = "starting" ]; then
@@ -720,14 +668,6 @@ cmd_request() {
     case "$action" in
         start)
             [ ! -e "$UNINSTALL_MARKER" ] || { json_error "卸载清理正在进行，不能启动 AllPlay" "uninstall_pending"; return 1; }
-            if ! park_confirmed; then
-                if ! runtime_ready; then
-                    state_write park_required "$PARK_REASON" 2>/dev/null || true
-                fi
-                jq -n --arg reason "$PARK_REASON" \
-                    '{ok:false, code:"park_required", message:("启动前必须确认车辆处于 P 挡且车速为 0：" + $reason + "。启动请求未发送。")}'
-                return 1
-            fi
             rm -f "$PAUSED_MARKER"
             spawn_worker start || { json_error "无法启动后台任务" "spawn_failed"; return 1; }
             msg="已发送启动请求，AllPlay 将在后台准备部署并启动"
@@ -747,13 +687,7 @@ cmd_request() {
             fi
             if [ ! -e "$USER_STARTED_MARKER" ]; then
                 state_write awaiting_user "" 2>/dev/null || true
-                jq -n '{ok:true, accepted:false, code:"awaiting_user_start", message:"首次安装不会自动启动 AllPlay；请在车辆 Ready + P 挡后打开应用并点击启动。"}'
-                return 0
-            fi
-            if ! park_confirmed; then
-                state_write park_required "$PARK_REASON" 2>/dev/null || true
-                jq -n --arg reason "$PARK_REASON" \
-                    '{ok:true, accepted:false, code:"park_required", message:("自动启动已跳过：" + $reason + "。请在 P 挡后手动点击启动。")}'
+                jq -n '{ok:true, accepted:false, code:"awaiting_user_start", message:"首次安装不会自动启动 AllPlay；请在应用内点击启动。"}'
                 return 0
             fi
             spawn_worker boot || { json_error "无法启动后台任务" "spawn_failed"; return 1; }
@@ -761,14 +695,6 @@ cmd_request() {
             ;;
         restart)
             [ ! -e "$UNINSTALL_MARKER" ] || { json_error "卸载清理正在进行，不能重启 AllPlay" "uninstall_pending"; return 1; }
-            if ! park_confirmed; then
-                if ! runtime_ready; then
-                    state_write park_required "$PARK_REASON" 2>/dev/null || true
-                fi
-                jq -n --arg reason "$PARK_REASON" \
-                    '{ok:false, code:"park_required", message:("重启前必须确认车辆处于 P 挡且车速为 0：" + $reason + "。重启请求未发送。")}'
-                return 1
-            fi
             rm -f "$PAUSED_MARKER"
             spawn_worker restart || { json_error "无法启动后台任务" "spawn_failed"; return 1; }
             msg="已发送重启请求；重启期间 QtCar 界面会重新加载"

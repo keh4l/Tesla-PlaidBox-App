@@ -5,10 +5,10 @@ All SZK shell commands execute on this head unit through the bundled runtime
 modules with SZ_LOCAL=1. This module deliberately contains no SSH, SCP or
 Tailscale transport.
 
-Every mutation (apply/revert and therefore restore/toggle) is guarded by a
-fresh local read of VAPI_shiftState and VAPI_vehicleSpeed using
-/usr/local/bin/lv.  The gate fails closed on missing/malformed output and on
-any non-P or non-zero speed value.
+The P-gear/zero-speed read (VAPI_shiftState / VAPI_vehicleSpeed via
+/usr/local/bin/lv) is kept as a diagnostic observation only.  It does not
+block apply, revert, restore or toggle; lv failures or non-P/non-zero values
+are reported in the status payload without preventing operations.
 """
 from __future__ import annotations
 
@@ -77,7 +77,10 @@ def parse_lv_value(raw):
 
 
 class ParkingGate:
-    """Fail-closed P-gear + zero-speed check using the head-unit lv binary."""
+    """Diagnostic P-gear + zero-speed observation using the head-unit lv binary.
+
+    The result is informational only; it never blocks SZK operations.
+    """
 
     def __init__(self, lv_bin=LV_BIN, timeout=LV_TIMEOUT_SECONDS, runner=None):
         self.lv_bin = lv_bin
@@ -87,7 +90,7 @@ class ParkingGate:
     def _failure(self, reason_code, reason, shift=None, speed=None, started=None):
         return {
             "ok": False,
-            "code": "park_required",
+            "code": "diagnostic",
             "reason_code": reason_code,
             "shift": shift,
             "speed": speed,
@@ -188,7 +191,7 @@ class LocalBackend:
         except Exception as exc:  # noqa: BLE001
             return {
                 "ok": False,
-                "code": "park_required",
+                "code": "diagnostic",
                 "reason_code": "gate_exception",
                 "shift": None,
                 "speed": None,
@@ -202,18 +205,6 @@ class LocalBackend:
         if not data_dir:
             return False
         return (Path(data_dir) / UNINSTALL_MARKER).is_file()
-
-    def _gate_block(self):
-        gate = self.parking_gate()
-        if gate.get("ok") is True:
-            return None
-        return {
-            "ok": False,
-            "code": "park_required",
-            "parking_gate": gate,
-            "msg": "操作被挡位门控阻止：%s" % (gate.get("reason") or "需 P 挡且车速为 0"),
-            "steps": [],
-        }
 
     def snapshot(self, group_ids):
         started_at = time.monotonic()
@@ -310,19 +301,12 @@ class LocalBackend:
         t0 = time.monotonic()
         try:
             gate = self.parking_gate()
-            if gate.get("ok") is not True:
-                errors.append({
-                    "module": "parking_gate",
-                    "code": gate.get("reason_code"),
-                    "message": gate.get("reason") or "parking gate failed",
-                })
         except Exception as exc:  # noqa: BLE001
             gate = {
-                "ok": False, "code": "park_required", "reason_code": "gate_exception",
+                "ok": False, "code": "diagnostic", "reason_code": "gate_exception",
                 "shift": None, "speed": None, "reason": str(exc),
                 "checked_at": now_iso(), "duration_ms": 0.0,
             }
-            errors.append({"module": "parking_gate", "message": str(exc)})
         finally:
             mark("parking_gate", t0)
 
@@ -352,9 +336,6 @@ class LocalBackend:
         return feature
 
     def apply_feature(self, kind, target=None, side=None):
-        blocked = self._gate_block()
-        if blocked:
-            return blocked
         try:
             if kind == "car_patch_group":
                 if target not in self.car_patch.KINDS:
@@ -403,9 +384,6 @@ class LocalBackend:
             return {"ok": False, "msg": "SZK 执行异常：%s" % exc, "steps": []}
 
     def revert_feature(self, kind, target=None, side=None):
-        blocked = self._gate_block()
-        if blocked:
-            return blocked
         try:
             if kind == "car_patch_group":
                 if target not in self.car_patch.KINDS:

@@ -2,14 +2,14 @@
   "app_id": "tesla-plaidbox.szk-patches",
   "name": "SZK 补丁管理器",
   "launcher_title_ascii": "SZK Patches",
-  "summary": "SZK 功能管理器：打包本地 SZK 引擎与 Python 运行时，按功能 ID 查询真实状态、应用与回滚；写入强制 P 挡/零速门控；自动恢复关闭，卸载不自动回滚补丁。",
+  "summary": "SZK 功能管理器：打包本地 SZK 引擎与 Python 运行时，按功能 ID 查询真实状态、应用与回滚；挡位/车速仅作诊断、不再阻断操作；自动恢复关闭，卸载不自动回滚补丁。",
   "category": "tools",
   "type": "webapp",
   "surfaces": [
     "dock"
   ],
   "switch_meta": {},
-  "version": "0.2.2",
+  "version": "0.2.3",
   "glyph": "SZK",
   "color": "linear-gradient(135deg,#b45309,#1e293b)",
   "permission_level": "L4",
@@ -47,5 +47,5 @@
     ]
   },
   "min_store_version": "2.9.0",
-  "changelog": "v0.2.2：将兼容固件范围扩展为 2026.26.300 至 2026.26.300.12；继续使用 build_profile=amd30012 保护 SZK 写入；0.2.1 的 P 挡/零速硬门控、卸载竞争保护、DATA_DIR 引擎副本和启动清理策略保持不变。"
+  "changelog": "v0.2.3：移除 apply/revert/restore 的 P 挡/零速硬门控；parking_gate 保留为纯诊断信息，lv 返回 <invalid>、非 P 挡或非零速不再阻止操作；自动恢复关闭、EAP/A 区不自动恢复、不自动应用补丁、卸载不自动回滚等边界保持不变。"
 }

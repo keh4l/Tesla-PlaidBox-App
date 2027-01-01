@@ -66,7 +66,7 @@ allplay/
 ### 安装/启动
 
 - 包内携带已为 2026.26.300.12 构建的 `allplay-tesla-deploy.tar.gz`。
-- `service/run`：保持 L4 伴生服务心跳。首次 L4 安装时只做启动门控，写入“等待首次启动”状态，不自动部署或启动 AllPlay、不重启 QtCar、不启用 OTA 拦截。用户手动启动成功后记录 `user-started`；之后伴生服务启动时，只有在未记录 `user-stopped` 且 `VAPI_shiftState=P`、`VAPI_vehicleSpeed=0` 检查通过时才自动启动。
+- `service/run`：保持 L4 伴生服务心跳。首次 L4 安装时只做启动门控，写入“等待首次启动”状态，不自动部署或启动 AllPlay、不重启 QtCar、不启用 OTA 拦截。用户手动启动成功后记录 `user-started`；之后伴生服务启动时，只要未记录 `user-stopped` 就会自动启动（1.0.2 起不再检查挡位/车速）。
 - `backend/helper.sh`：实现 `on-stop`、`on-uninstall`、`status` 等。
 - WebApp 控制页：显示服务状态、启动/停止/重启、查看日志、CarPlay 配对说明。
 
@@ -81,7 +81,7 @@ allplay/
 - 重启后的恢复方式及 `/tmp` 清理后的重新解包。
 - AllPlay 与 PlaidBox AppArmor 的交互。
 
-## 4. SZK 车机补丁管理器（`szk-patches` 0.2.2）
+## 4. SZK 车机补丁管理器（`szk-patches` 0.2.3）
 
 ### 应用形态
 
@@ -90,19 +90,17 @@ allplay/
 - Web 控制页：每个功能一行，真实状态、依赖限制、开关、应用、回滚，以及手动确认的 B/C 区记录恢复。
 - `backend/helper.sh` / `backend/szkctl.sh`：接收功能 ID，准备本地运行时并在车机以 root 调管理器。
 - `backend/szk_manager.py`：状态映射、依赖/顺序保护、后台 job 队列、卸载标记和安全边界处理。
-- `backend/local_backend.py`：加载打包的 SZK 引擎并调用真实模块；只使用本地 `/bin/sh -c`，无 SSH/SCP/Tailscale；写入前执行 P 挡+零速门控。
+- `backend/local_backend.py`：加载打包的 SZK 引擎并调用真实模块；只使用本地 `/bin/sh -c`，无 SSH/SCP/Tailscale；挡位/车速仅作为诊断信息，不阻断写入。
 - 打包引擎：`runtime/szk/` 下的 `mcu_mod.py`、`car_patch.py`、`tesla_groups.py`、`eap_mod.py`、`sr_enhance.py`、`lane_smooth_data.py`、`trs_state.py` 和修正后的 `restore.py`；`payload/szk-python.tar.gz` 是 CPython 3.11.18 运行时。
 - `service/run`：只写心跳并预热解包运行时；不自动恢复补丁。`service/stop` 不自动回滚。
 
-### 写入硬门控
+### 车辆状态诊断（不阻断操作）
 
-`apply`、`restore`、`revert`（以及经由它们实现的 toggle）在管理器/后端层强制检查：
+`apply`、`restore`、`revert`（以及经由它们实现的 toggle）不再受 P 挡/零速门控阻断：
 
-- `/usr/local/bin/lv VAPI_shiftState` 解析结果必须为 `P`；
-- `/usr/local/bin/lv VAPI_vehicleSpeed` 解析结果必须为零（`0`、`0.0`、`0.000` 等，兼容正负零）；
-- 读取采用直接 argv 调用，兼容单/双引号、CR/LF 和空白；`lv` 缺失、超时、退出码非零、空输出、格式无效、非 P 或非零速均 fail-closed；
-- 失败返回 `code: park_required`、`parking_gate.reason_code`、挡位/速度和中文原因；该检查在调用任何会改补丁/重启 QtCar 服务的引擎代码之前执行，UI 的 Ready + P 提示不替代它；
-- 本阶段不实现“非 P 挡紧急回滚”；`revert` 同样默认受门控。
+- `/usr/local/bin/lv VAPI_shiftState` 与 `VAPI_vehicleSpeed` 仍在 status 快照中读取，结果写入 `parking_gate`（附 `diagnostic_only: true`）供界面显示；
+- 读取采用直接 argv 调用，兼容单/双引号、CR/LF 和空白；`lv` 缺失、超时、退出码非零、空输出、`<invalid>`、非 P 或非零速只会在诊断字段中体现；
+- 诊断失败不会写入阻断性错误、不会阻止 `apply`/`revert`/`restore`，也不会禁用 UI 按钮。
 
 ### 执行与超时
 

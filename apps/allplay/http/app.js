@@ -10,7 +10,6 @@
     stopping: '停止中',
     stopped: '已停止',
     awaiting_user: '等待首次启动',
-    park_required: '需 P 挡启动',
     degraded: '服务异常',
     error: '需要处理',
     cleanup_pending: '正在清理',
@@ -22,7 +21,6 @@
     stopping: 'wait',
     stopped: 'idle',
     awaiting_user: 'idle',
-    park_required: 'wait',
     degraded: 'err',
     error: 'err',
     cleanup_pending: 'wait',
@@ -235,7 +233,7 @@
   async function onStart() {
     const ok = await askConfirm(
       '启动 AllPlay',
-      '请确认车辆处于 Ready + P 挡。启动前会在后台核对 P 挡和车速，检查未通过时不会执行。启动会调用上游 restart_media.sh，注册 runit 服务并重启 QtCar 界面；rootd 默认还会启用 OTA 任务拦截。',
+      '建议在车辆 Ready + P 挡下启动。启动会调用上游 restart_media.sh，注册 runit 服务并重启 QtCar 界面；rootd 默认还会启用 OTA 任务拦截。',
       '确认启动'
     );
     if (ok) await performAction('start', '已发送启动请求，正在后台准备 AllPlay');
@@ -244,7 +242,7 @@
   async function onRestart() {
     const ok = await askConfirm(
       '重启 AllPlay',
-      '请确认车辆处于 Ready + P 挡。重启前会核对 P 挡和车速，检查未通过时当前实例保持运行。通过后会停止并重新启动 AllPlay、重启 QtCar 界面；无线 CarPlay 连接会短暂中断。',
+      '建议在车辆 Ready + P 挡下重启。重启会停止并重新启动 AllPlay、重启 QtCar 界面；无线 CarPlay 连接会短暂中断。',
       '确认重启'
     );
     if (ok) await performAction('restart', '已发送重启请求');
@@ -253,7 +251,7 @@
   async function onStop() {
     const ok = await askConfirm(
       '停止 AllPlay',
-      '请在车辆 Ready + P 挡下操作。停止会关闭 AllPlay 的蓝牙广播、热点与媒体进程，并请求恢复 AllPlay 默认的 OTA 任务拦截（可能重启 odin-engine）；部署文件会保留，随时可以再次启动。',
+      '建议在车辆 Ready + P 挡下操作。停止会关闭 AllPlay 的蓝牙广播、热点与媒体进程，并请求恢复 AllPlay 默认的 OTA 任务拦截（可能重启 odin-engine）；部署文件会保留，随时可以再次启动。',
       '确认停止'
     );
     if (ok) await performAction('stop', '已发送停止请求');

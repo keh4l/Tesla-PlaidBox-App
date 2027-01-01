@@ -9,7 +9,7 @@
 - AllPlay 首次 L4 安装不会自动启动：控制页显示“等待首次启动”，用户手动点击启动后才写入 `user-started`。启动与重启会先检查 `VAPI_shiftState=P`、`VAPI_vehicleSpeed=0`，否则返回 `park_required`；启动/重启/停止界面均有 Ready + P 挡提醒。
 - SZK 管理器（`tesla-plaidbox.szk-patches` v0.1.0）只实现 UI 与 helper 接口骨架；运行时常量禁用，**没有打包或调用任何 SZK 脚本/Python 运行时**。`apply`/`revert`/`subswitch-*` 均返回 `runtime_disabled`。
 - `features.json` 已按当前 noelon 行为修正：保留 `hermes-livestream`，`mcu`/`live`/`webcam_full`/`noflash` 不再标记 noelon 冲突；所有高风险项统一标记 `requires_revalidation: true`。
-- 在线发布链路已具备：`.github/workflows/pages.yml` 运行测试、校验 URL/文件哈希/签名后部署 `source/`；`source/pkgs/`、`source/icons/`、索引与签名作为发布产物提交。当前仓库为公开仓库。
+- 在线发布已实际完成：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`、`index.json.sig`、包和图标均返回 HTTP 200；索引为 ECDSA P-256 签名，线上包 SHA-256 与索引一致。`.github/workflows/pages.yml` 运行测试、校验 URL/文件哈希/签名后部署 `source/`；`source/pkgs/`、`source/icons/`、索引与签名作为发布产物提交。当前仓库为公开仓库。
 - 索引已用仓库外保存的 ECDSA P-256 密钥签名，公钥指纹 `00557ac77dd0191e7ac5322c4db3dd672e2470445e2a2e1de4038c2d3a836b1e`；私钥不入库。签名源按包请求的 L4 安装，未签名调试源才默认 L1 且需要手动选 L4。
 - 在线源安装流程、签名说明与 1.0.0 → 1.0.1 在线升级测试方案见 `docs/first-run-and-signing.md`。
 - 本地测试 `bash scripts/test-local.sh` 通过；覆盖包格式/Pages URL 索引/payload 哈希、ECDSA 签名与校验、AllPlay 首次安装不启动/P 挡门控/启停重启/用户停止/参数格式/卸载清理（临时根目录 + 伪造 `sv`/`umount`/部署包/`lv`）和 SZK 禁用契约。

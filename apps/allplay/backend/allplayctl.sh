@@ -329,6 +329,14 @@ ensure_deployment() {
         fi
     done
     printf '%s\n' "$expected" > "$new/.package-sha256"
+    # rootd bind-mounts $DEPLOY_DIR/ui-apps at /usr/tesla/UI/apps. Removing
+    # the deployment while that mount is active leaves a stale "//deleted"
+    # mount and breaks the next rootd launcher injection; unmount it first.
+    if ! unmount_overlay; then
+        log_line "failed to unmount the AllPlayView overlay before replacing files"
+        rm -rf "$stage"
+        return 1
+    fi
     rm -rf "$DEPLOY_DIR" || { rm -rf "$stage"; return 1; }
     if ! mv "$new" "$DEPLOY_DIR"; then
         log_line "failed to move the extracted deployment into $DEPLOY_DIR"
@@ -447,17 +455,20 @@ restore_runit_links() {
 }
 
 unmount_overlay() {
-    local target="$ROOT/usr/tesla/UI/apps" source=""
+    local target="$ROOT/usr/tesla/UI/apps" root="" source=""
     [ -r "$PROC_MOUNTINFO" ] || return 0
+    root="$(awk -v t="$target" '
+        $5 == t { print $4; exit }
+        ' "$PROC_MOUNTINFO" 2>/dev/null || true)"
     source="$(awk -v t="$target" '
         $5 == t {
             for (i = 7; i <= NF; i++) {
                 if ($i == "-") { print $(i + 2); exit }
             }
         }' "$PROC_MOUNTINFO" 2>/dev/null || true)"
-    [ -n "$source" ] || return 0
-    case "$source" in
-        "$DEPLOY_DIR/ui-apps") ;;
+    [ -n "$root$source" ] || return 0
+    case "$root:$source" in
+        *allplay-tesla/ui-apps*|*"$DEPLOY_DIR/ui-apps"*) ;;
         *) return 0 ;;
     esac
     if command -v umount >/dev/null 2>&1; then

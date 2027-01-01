@@ -326,7 +326,7 @@ class PackageShapeTests(unittest.TestCase):
                 self.assertLessEqual(int.from_bytes(store_icon[16:20], "big"), 256)
                 self.assertLessEqual(int.from_bytes(store_icon[20:24], "big"), 256)
                 if app_id == "tesla-plaidbox.allplay":
-                    self.assertEqual(meta["version"], "1.0.7")
+                    self.assertEqual(meta["version"], "1.0.8")
                     payload = tf.extractfile(
                         f"{app_id}/payload/allplay-tesla-deploy.tar.gz"
                     ).read()
@@ -1757,7 +1757,7 @@ class AllPlayLifecycleTests(unittest.TestCase):
         mountinfo = self.root / "proc/self/mountinfo"
         mountinfo.parent.mkdir(parents=True)
         mountinfo.write_text(
-            f"101 1 8:1 / {target} rw - ext4 {deploy_overlay} rw\n",
+            f"101 1 0:22 /allplay-tesla/ui-apps {target} rw,relatime - tmpfs tmpfs rw\n",
             encoding="utf-8",
         )
 

@@ -5,7 +5,7 @@
     "name": "Tesla PlaidBox Apps",
     "maintainer": "keh4l",
     "homepage": "https://keh4l.github.io/Tesla-PlaidBox-App",
-    "updated_at": "2027-01-01T06:13:37Z",
+    "updated_at": "2027-01-01T06:25:10Z",
     "pubkey_ecdsa_p256_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2N1SglZFbvAzzsOeEDhiuiWtpdL\n+L18uIQCwn8lRlXUVoLAtKdzja7Up8AzS9ch0ewgA4MiG/weNiE4nZ7JEA==\n-----END PUBLIC KEY-----\n",
     "pubkey_sha256": "00557ac77dd0191e7ac5322c4db3dd672e2470445e2a2e1de4038c2d3a836b1e"
   },
@@ -25,8 +25,8 @@
       "color": "linear-gradient(135deg,#0e7490,#0891b2)",
       "icon_url": "https://keh4l.github.io/Tesla-PlaidBox-App/icons/tesla-plaidbox.allplay.png",
       "package_url": "https://keh4l.github.io/Tesla-PlaidBox-App/pkgs/tesla-plaidbox.allplay-1.0.0.tpkg.tar.gz",
-      "sha256": "397020025bf404288f45e2f2f54d2ee01b9b1d11e761aedac8c2ed73ed9412d7",
-      "size_bytes": 2028578,
+      "sha256": "97c79c3fd3e0d214c7c93dc495d3fb8a701ef8209c96218542f8d94142ca164b",
+      "size_bytes": 2072646,
       "permission_level": "L4",
       "permissions": [
         "net.internet",

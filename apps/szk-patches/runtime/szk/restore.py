@@ -13,7 +13,7 @@
   6) EAP 无模块（eap；不安装 fixip 自启动钩子）
   7) B 区 noelon（必须放在 A 区之后：避免 sleep 桩污染 /tmp/hl_run.orig 原版备份）
 
-本文件保留为参考恢复流程，但 SZK 0.2.0 管理器不会自动调用它。
+本文件保留为参考恢复流程，但 SZK 0.2.1 管理器不会自动调用它。
 """
 import os
 import sys
@@ -287,7 +287,7 @@ def restore():
         run_step("B区 禁用后台服务", lambda: car_patch.apply_noelon())
     # 6) 修正说明：不在恢复末尾重写 VAPI_autopilot。
     # 旧脚本里的 EAP “最终保持”与 docs/status.md 的验证顺序不一致，且与
-    # 驾驶员占用检测异常相关；SZK 0.2.0 管理器的自动恢复关闭，手动恢复只处理
+    # 驾驶员占用检测异常相关；SZK 0.2.1 管理器的自动恢复关闭，手动恢复只处理
     # 独立的 B/C 区功能，不调用本文件，也不追加 EAP 后置保持。
 
     bad = [s["step"] for s in steps if not s["ok"]]

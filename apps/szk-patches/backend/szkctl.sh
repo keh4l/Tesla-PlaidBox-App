@@ -27,11 +27,14 @@ CATALOG="$APP_DIR/http/features.json"
 # Manager data is separate from Chromium's /opt/games/var/WebApp.<id>.
 DATA_DIR="$ROOT/opt/games/usr/appstore/var/$APP_ID"
 RUNTIME_DIR="$DATA_DIR/runtime"
+ENGINE_DIR="$DATA_DIR/engine"
+ENGINE_STAMP="$ENGINE_DIR/.source.sha256"
 RUNTIME_LOCK="$DATA_DIR/runtime.lock"
 RUNTIME_ERROR="$DATA_DIR/runtime.error"
 ARCHIVE="$APP_DIR/payload/szk-python.tar.gz"
 ARCHIVE_SHA_FILE="$APP_DIR/payload.sha256"
-MANAGER="$APP_DIR/backend/szk_manager.py"
+MANAGER_SRC="$APP_DIR/backend/szk_manager.py"
+LOCAL_BACKEND_SRC="$APP_DIR/backend/local_backend.py"
 RUNTIME_SRC="$APP_DIR/runtime/szk"
 RUNTIME_LOCK_HELD=""
 
@@ -47,6 +50,86 @@ cleanup_runtime_lock() {
 }
 trap cleanup_runtime_lock EXIT
 
+# Legacy/no-bundled-Python fallback: preserve DATA_DIR when a job is active,
+# otherwise let the caller remove it.  The normal path uses szk_manager.py
+# __uninstall under the same queue lock as job creation.
+uninstall_fallback() {
+    local active=0 state="" pid="" tmp="$DATA_DIR/uninstall.json.tmp.$$" now
+    now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    if [ -r "$DATA_DIR/job.json" ] && jq -e . "$DATA_DIR/job.json" >/dev/null 2>&1; then
+        state="$(jq -r '.state // ""' "$DATA_DIR/job.json" 2>/dev/null || true)"
+        pid="$(jq -r '.worker_pid // empty' "$DATA_DIR/job.json" 2>/dev/null || true)"
+        case "$state" in
+            queued|running)
+                if [ -z "$pid" ] || kill -0 "$pid" 2>/dev/null; then
+                    active=1
+                fi
+                ;;
+        esac
+    fi
+    if [ "$active" -eq 1 ]; then
+        mkdir -p "$DATA_DIR" 2>/dev/null || true
+        jq -n --arg ts "$now" --arg dir "$DATA_DIR" \
+            --slurpfile job "$DATA_DIR/job.json" \
+            '{version:1,state:"active_job_preserved",requested_at:$ts,data_dir:$dir,
+              job_id:($job[0].id // null),active_job:$job[0],patches_untouched:true,
+              message:"检测到活动 SZK job；保留 DATA_DIR 并写入持久卸载标记；worker 到安全边界后退出，禁止新 job。"}' \
+            > "$tmp" 2>/dev/null && mv -f "$tmp" "$DATA_DIR/uninstall.json" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
+        jq -n '{ok:true,code:"uninstall_pending",uninstall_state:"active_job_preserved",
+                remove_data_dir:false,data_preserved:true,patches_untouched:true,
+                message:"检测到活动 SZK job；保留 DATA_DIR 并写入持久卸载标记；worker 到安全边界后退出，禁止新 job。"}'
+        return 0
+    fi
+    case "$DATA_DIR" in
+        */appstore/var/"$APP_ID")
+            rm -rf "$DATA_DIR"
+            ;;
+        *)
+            error_json "拒绝清理意外的数据路径" "unsafe_data_path"
+            return 1
+            ;;
+    esac
+    jq -n --arg ts "$now" '{ok:true,code:"uninstall_idle_cleaned",uninstall_state:"idle_cleaned",
+            remove_data_dir:true,removed_runtime_state:true,patches_untouched:true,
+            message:"无活动 SZK job；管理器数据与解包运行时已清理；车机补丁和 SZK 状态文件未改动。卸载前请先逐项回滚。"}'
+    return 0
+}
+
+engine_source_stamp() {
+    cat "$MANAGER_SRC" "$LOCAL_BACKEND_SRC" \
+        "$APP_DIR"/runtime/szk/*.py "$APP_DIR/runtime/szk/catalog.tsv" "$CATALOG" \
+        2>/dev/null | sha256sum | awk '{print $1}'
+}
+
+prepare_engine_copy() {
+    local stamp tmp
+    [ -f "$MANAGER_SRC" ] && [ -f "$LOCAL_BACKEND_SRC" ] && [ -f "$CATALOG" ] || return 1
+    stamp="$(engine_source_stamp)" || return 1
+    [ -n "$stamp" ] || return 1
+    if [ -f "$ENGINE_DIR/szk_manager.py" ] && [ -f "$ENGINE_DIR/local_backend.py" ] \
+       && [ -f "$ENGINE_DIR/features.json" ] && [ -r "$ENGINE_STAMP" ] \
+       && [ "$(tr -d '[:space:]' < "$ENGINE_STAMP" 2>/dev/null)" = "$stamp" ]; then
+        return 0
+    fi
+    mkdir -p "$DATA_DIR" 2>/dev/null || return 1
+    tmp="$DATA_DIR/engine.tmp.$$"
+    rm -rf "$tmp" 2>/dev/null || true
+    mkdir -p "$tmp" 2>/dev/null || return 1
+    if ! cp -f "$MANAGER_SRC" "$LOCAL_BACKEND_SRC" "$APP_DIR"/runtime/szk/*.py \
+            "$APP_DIR/runtime/szk/catalog.tsv" "$tmp"/ 2>/dev/null; then
+        rm -rf "$tmp"
+        return 1
+    fi
+    if ! cp -f "$CATALOG" "$tmp/features.json" 2>/dev/null; then
+        rm -rf "$tmp"
+        return 1
+    fi
+    printf '%s\n' "$stamp" > "$tmp/.source.sha256" 2>/dev/null || { rm -rf "$tmp"; return 1; }
+    rm -rf "$ENGINE_DIR" 2>/dev/null || true
+    mv "$tmp" "$ENGINE_DIR" 2>/dev/null || { rm -rf "$tmp"; return 1; }
+    return 0
+}
+
 case "${1:-}" in
     on-stop)
         jq -n '{ok:true, changed:false, message:"SZK 服务停止不自动回滚；补丁由逐项开关或手动恢复管理。"}'
@@ -54,20 +137,23 @@ case "${1:-}" in
         ;;
     on-uninstall)
         # Never touch /home/tesla/.trs_state.json or vehicle patch state here.
-        case "$DATA_DIR" in
-            */appstore/var/"$APP_ID")
-                if [ -d "$DATA_DIR" ]; then
-                    rm -rf "$DATA_DIR"
-                fi
-                jq -n '{ok:true, removed_runtime_state:true, patches_untouched:true,
-                        message:"SZK 管理器数据与已解包运行时已清理；车机补丁和 SZK 状态文件未改动。卸载前请先逐项回滚。"}'
-                ;;
-            *)
-                error_json "拒绝清理意外的数据路径" "unsafe_data_path"
-                exit 1
-                ;;
-        esac
-        exit 0
+        export SZK_DATA_DIR="$DATA_DIR"
+        uninstall_result=""
+        if [ -x "$RUNTIME_DIR/python/bin/python3" ] && [ -f "$MANAGER_SRC" ]; then
+            uninstall_result="$("$RUNTIME_DIR/python/bin/python3" "$MANAGER_SRC" __uninstall 2>/dev/null || true)"
+        fi
+        if [ -n "$uninstall_result" ] && printf '%s' "$uninstall_result" | jq -e '.uninstall_state == "active_job_preserved" or .uninstall_state == "idle_cleaned"' >/dev/null 2>&1; then
+            printf '%s\n' "$uninstall_result"
+            if printf '%s' "$uninstall_result" | jq -e '.remove_data_dir == true' >/dev/null 2>&1; then
+                case "$DATA_DIR" in
+                    */appstore/var/"$APP_ID") rm -rf "$DATA_DIR" ;;
+                    *) error_json "拒绝清理意外的数据路径" "unsafe_data_path"; exit 1 ;;
+                esac
+            fi
+            exit 0
+        fi
+        uninstall_fallback
+        exit $?
         ;;
 esac
 
@@ -85,7 +171,7 @@ if [ ! -f "$CATALOG" ] || ! jq -e '.features | type == "array"' "$CATALOG" >/dev
     error_json "SZK 功能清单缺失或格式无效" "missing_catalog"
     exit 1
 fi
-if [ ! -x "$MANAGER" ] || [ ! -d "$RUNTIME_SRC" ]; then
+if [ ! -f "$MANAGER_SRC" ] || [ ! -f "$LOCAL_BACKEND_SRC" ] || [ ! -d "$RUNTIME_SRC" ]; then
     error_json "SZK 管理器文件缺失；请重新安装应用" "runtime_files_missing"
     exit 1
 fi
@@ -154,46 +240,57 @@ if ! runtime_ready; then
     if runtime_ready; then
         rm -f "$RUNTIME_ERROR"
         cleanup_runtime_lock
-        jq -n '{ok:true, prepared:true, message:"SZK 本地运行时已就绪"}'
-        exit 0
+    else
+        actual_sha="$(sha256sum "$ARCHIVE" 2>/dev/null | awk '{print $1}')"
+        if [ "$actual_sha" != "$expected_sha" ]; then
+            printf '%s\n' "载荷 SHA-256 不匹配" > "$RUNTIME_ERROR"
+            error_json "SZK 运行时载荷 SHA-256 不匹配" "runtime_payload_hash_mismatch"
+            exit 1
+        fi
+        tmp_dir="$(mktemp -d "$DATA_DIR/runtime.tmp.XXXXXX" 2>/dev/null)" || {
+            printf '%s\n' "无法创建临时目录" > "$RUNTIME_ERROR"
+            error_json "无法创建运行时临时目录" "runtime_tmp_failed"; exit 1;
+        }
+        if ! tar -xzf "$ARCHIVE" -C "$tmp_dir" >/dev/null 2>&1; then
+            rm -rf "$tmp_dir"
+            printf '%s\n' "tar 解包失败" > "$RUNTIME_ERROR"
+            error_json "SZK 运行时解包失败" "runtime_extract_failed"
+            exit 1
+        fi
+        if [ ! -x "$tmp_dir/python/bin/python3" ]; then
+            rm -rf "$tmp_dir"
+            printf '%s\n' "解包后缺少 python3" > "$RUNTIME_ERROR"
+            error_json "SZK 运行时解包后缺少 python3" "runtime_python_missing"
+            exit 1
+        fi
+        printf '%s\n' "$expected_sha" > "$tmp_dir/.payload.sha256"
+        rm -rf "$RUNTIME_DIR"
+        if ! mv "$tmp_dir" "$RUNTIME_DIR"; then
+            rm -rf "$tmp_dir"
+            printf '%s\n' "无法安装运行时目录" > "$RUNTIME_ERROR"
+            error_json "SZK 运行时安装失败" "runtime_install_failed"
+            exit 1
+        fi
+        rm -f "$RUNTIME_ERROR"
+        cleanup_runtime_lock
     fi
-    actual_sha="$(sha256sum "$ARCHIVE" 2>/dev/null | awk '{print $1}')"
-    if [ "$actual_sha" != "$expected_sha" ]; then
-        printf '%s\n' "载荷 SHA-256 不匹配" > "$RUNTIME_ERROR"
-        error_json "SZK 运行时载荷 SHA-256 不匹配" "runtime_payload_hash_mismatch"
-        exit 1
-    fi
-    tmp_dir="$(mktemp -d "$DATA_DIR/runtime.tmp.XXXXXX" 2>/dev/null)" || {
-        printf '%s\n' "无法创建临时目录" > "$RUNTIME_ERROR"
-        error_json "无法创建运行时临时目录" "runtime_tmp_failed"; exit 1;
-    }
-    if ! tar -xzf "$ARCHIVE" -C "$tmp_dir" >/dev/null 2>&1; then
-        rm -rf "$tmp_dir"
-        printf '%s\n' "tar 解包失败" > "$RUNTIME_ERROR"
-        error_json "SZK 运行时解包失败" "runtime_extract_failed"
-        exit 1
-    fi
-    if [ ! -x "$tmp_dir/python/bin/python3" ]; then
-        rm -rf "$tmp_dir"
-        printf '%s\n' "解包后缺少 python3" > "$RUNTIME_ERROR"
-        error_json "SZK 运行时解包后缺少 python3" "runtime_python_missing"
-        exit 1
-    fi
-    printf '%s\n' "$expected_sha" > "$tmp_dir/.payload.sha256"
-    rm -rf "$RUNTIME_DIR"
-    if ! mv "$tmp_dir" "$RUNTIME_DIR"; then
-        rm -rf "$tmp_dir"
-        printf '%s\n' "无法安装运行时目录" > "$RUNTIME_ERROR"
-        error_json "SZK 运行时安装失败" "runtime_install_failed"
-        exit 1
-    fi
-    rm -f "$RUNTIME_ERROR"
-    cleanup_runtime_lock
+fi
+
+if ! prepare_engine_copy; then
+    error_json "SZK 本地引擎副本准备失败" "engine_copy_failed"
+    exit 1
 fi
 
 if [ "${1:-}" = "__bootstrap" ]; then
-    jq -n '{ok:true, prepared:true, message:"SZK 本地运行时已就绪"}'
-    exit 0
+    startup_json="$(SZK_DATA_DIR="$DATA_DIR" "$RUNTIME_DIR/python/bin/python3" "$ENGINE_DIR/szk_manager.py" __startup 2>/dev/null || true)"
+    if [ -n "$startup_json" ] && printf '%s' "$startup_json" | jq -e '.ok == true' >/dev/null 2>&1; then
+        jq -n --argjson startup "$startup_json" \
+            '{ok:true, prepared:true, startup:$startup,
+              message:"SZK 本地运行时与引擎副本已就绪；启动清理已检查"}'
+        exit 0
+    fi
+    error_json "SZK 启动清理检查失败" "startup_cleanup_failed"
+    exit 1
 fi
 
 if [ ! -x "$RUNTIME_DIR/python/bin/python3" ]; then
@@ -202,9 +299,10 @@ if [ ! -x "$RUNTIME_DIR/python/bin/python3" ]; then
 fi
 
 export SZ_LOCAL=1
-export SZK_CATALOG="$CATALOG"
+export SZK_CATALOG="$ENGINE_DIR/features.json"
 export SZK_DATA_DIR="$DATA_DIR"
-export SZK_RUNTIME_DIR="$RUNTIME_SRC"
+export SZK_RUNTIME_DIR="$ENGINE_DIR"
+export SZK_ENGINE_DIR="$ENGINE_DIR"
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
-exec "$RUNTIME_DIR/python/bin/python3" "$MANAGER" "$@"
+exec "$RUNTIME_DIR/python/bin/python3" "$ENGINE_DIR/szk_manager.py" "$@"

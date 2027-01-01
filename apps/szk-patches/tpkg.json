@@ -2,14 +2,14 @@
   "app_id": "tesla-plaidbox.szk-patches",
   "name": "SZK 补丁管理器",
   "launcher_title_ascii": "SZK Patches",
-  "summary": "SZK 功能管理器：打包本地 SZK 引擎与 Python 运行时，按功能 ID 查询真实状态、应用与回滚；自动重启恢复关闭，EAP/A 区不自动恢复。",
+  "summary": "SZK 功能管理器：打包本地 SZK 引擎与 Python 运行时，按功能 ID 查询真实状态、应用与回滚；写入强制 P 挡/零速门控；自动恢复关闭，卸载不自动回滚补丁。",
   "category": "tools",
   "type": "webapp",
   "surfaces": [
     "dock"
   ],
   "switch_meta": {},
-  "version": "0.2.0",
+  "version": "0.2.1",
   "glyph": "SZK",
   "color": "linear-gradient(135deg,#b45309,#1e293b)",
   "permission_level": "L4",
@@ -47,5 +47,5 @@
     ]
   },
   "min_store_version": "2.9.0",
-  "changelog": "v0.2.0：接入打包的 SZK 内核和 CPython 3.11 运行时，车机本地 root 执行（SZ_LOCAL=1）；按功能 ID 实际应用/回滚/查询状态；保留依赖与共享副本顺序保护；自动恢复关闭，手动确认仅恢复 B/C 区；移除旧流程的 EAP 后置保持和固定自启动钩子。SZK 功能仍需实车逐项验证。"
+  "changelog": "v0.2.1：为 apply/restore/revert 增加后端硬性 P 挡+零速门控（/usr/local/bin/lv，兼容引号输出，失败即拒绝）；on-uninstall 增加活动 job 保护，保留 DATA_DIR 并写入持久卸载标记，worker 到安全边界后退出且禁止新 job；管理器和引擎复制到 DATA_DIR，worker 不再依赖卸载后删除的应用目录；status 增加分模块耗时测量与超时预算信息。单管理器、自动恢复关闭、EAP/A 不自动恢复、卸载不自动回滚补丁的策略保持不变。"
 }

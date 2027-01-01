@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SZK manager orchestration for tesla-plaidbox.szk-patches 0.2.0.
+"""SZK manager orchestration for tesla-plaidbox.szk-patches 0.2.1.
 
 The manager validates the feature catalog, turns raw module status into
 per-feature status, enforces dependency/order rules, and calls the packaged
@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -24,6 +25,9 @@ A_ZONE = ("mcu", "live", "webcam_full", "noflash")
 ACTIVE_STATES = {"on", "partial", "staged"}
 KNOWN_STATES = {"on", "off", "partial", "staged", "unknown"}
 A_ZONE_EXCLUDED_FROM_MANUAL_RESTORE = {"eap", *A_ZONE}
+UNINSTALL_MARKER = "uninstall.json"
+STATUS_BRIDGE_BUDGET_MS = 12000
+STATUS_BRIDGE_WARN_MS = 10000
 
 
 def now_iso():
@@ -280,6 +284,18 @@ class Manager:
         active_by_id = {fid: _active(state) for fid, state in state_by_id.items()}
         a_zone_unsafe = any(_unsafe(state_by_id.get(fid, "unknown")) for fid in A_ZONE)
         a_zone_active = any(active_by_id.get(fid, False) for fid in A_ZONE)
+        raw_gate = snapshot.get("parking_gate")
+        if isinstance(raw_gate, dict):
+            parking_gate = raw_gate
+        else:
+            parking_gate = {
+                "ok": False, "code": "park_required",
+                "reason_code": "parking_gate_missing",
+                "reason": "挡位门控状态缺失", "shift": None, "speed": None,
+            }
+        gate_ok = parking_gate.get("ok") is True
+        uninstall_marker = _read_uninstall_marker()
+        uninstall_pending = uninstall_marker is not None
 
         features_out = []
         for feature in self.features:
@@ -323,6 +339,17 @@ class Manager:
             else:
                 can_apply = state != "on"
                 can_revert = _active(state)
+
+            if uninstall_pending:
+                if can_apply:
+                    block_apply("uninstall_pending", "检测到持久卸载标记：worker 应在安全边界退出，禁止新操作")
+                if can_revert:
+                    block_revert("uninstall_pending", "检测到持久卸载标记：worker 应在安全边界退出，禁止新操作")
+            elif not gate_ok:
+                if can_apply:
+                    block_apply("park_required", parking_gate.get("reason") or "需 P 挡且车速为 0")
+                if can_revert:
+                    block_revert("park_required", parking_gate.get("reason") or "需 P 挡且车速为 0")
 
             if fid == "live" and active_by_id.get("mcu", False):
                 managed_by = "mcu"
@@ -399,6 +426,10 @@ class Manager:
             warnings.append("当前构建未识别为 2026.26.300.12 AMD，写入与回滚已锁定")
         if snapshot.get("eap_guard") is not True:
             warnings.append("EAP Utils 保护未确认；A 区功能的应用被锁定")
+        if not gate_ok:
+            warnings.append("硬性挡位门控未通过：%s" % (parking_gate.get("reason") or "需 P 挡且车速为 0"))
+        if uninstall_pending:
+            warnings.append("检测到卸载标记，新的 SZK 操作已停用；等待当前 worker 在安全边界退出")
         for obs in observations.values():
             warnings.extend(obs.get("warnings") or [])
         if not snapshot.get("runtime_available", False):
@@ -426,6 +457,9 @@ class Manager:
             "build_profile": snapshot.get("build_profile", "unknown"),
             "build_supported": build_supported,
             "eap_guard_present": snapshot.get("eap_guard") is True,
+            "parking_gate": parking_gate,
+            "uninstall_pending": uninstall_pending,
+            "uninstall_state": (uninstall_marker or {}).get("state") if isinstance(uninstall_marker, dict) else None,
             "feature_count": len(features_out),
             "features": features_out,
             "recorded_features": recorded_ids,
@@ -497,6 +531,14 @@ class Manager:
             "build_profile": "unknown",
             "build_supported": False,
             "eap_guard_present": False,
+            "parking_gate": {
+                "ok": False, "code": "operation_running",
+                "reason_code": "operation_running",
+                "reason": "后台操作进行中，完成后刷新真实状态",
+                "shift": None, "speed": None,
+            },
+            "uninstall_pending": _uninstall_marker_exists(),
+            "uninstall_state": (_read_uninstall_marker() or {}).get("state") if _uninstall_marker_exists() else None,
             "feature_count": len(features),
             "features": features,
             "recorded_features": [],
@@ -514,8 +556,79 @@ class Manager:
             "errors": [],
         }
 
+    def _parking_gate_now(self):
+        if self.backend is None:
+            return {
+                "ok": False, "code": "park_required",
+                "reason_code": "backend_unavailable",
+                "reason": self.backend_error or "本地运行时不可用",
+                "shift": None, "speed": None,
+            }
+        gate_method = getattr(self.backend, "parking_gate", None)
+        if callable(gate_method):
+            try:
+                gate = gate_method()
+                if isinstance(gate, dict):
+                    return gate
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    "ok": False, "code": "park_required",
+                    "reason_code": "gate_exception",
+                    "reason": "挡位门控检查异常: %s" % exc,
+                    "shift": None, "speed": None,
+                }
+        try:
+            gate = self.status().get("parking_gate")
+            if isinstance(gate, dict):
+                return gate
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "ok": False, "code": "park_required",
+                "reason_code": "gate_exception",
+                "reason": "挡位门控检查异常: %s" % exc,
+                "shift": None, "speed": None,
+            }
+        return {
+            "ok": False, "code": "park_required",
+            "reason_code": "parking_gate_missing",
+            "reason": "挡位门控状态缺失", "shift": None, "speed": None,
+        }
+
+    def _uninstall_requested(self):
+        return _uninstall_marker_exists()
+
     def status(self):
-        return self._build_result(self._snapshot())
+        started_at = time.monotonic()
+        snapshot = self._snapshot()
+        snapshot_finished = time.monotonic()
+        result = self._build_result(snapshot)
+        total_ms = round((time.monotonic() - started_at) * 1000, 1)
+        build_ms = round((time.monotonic() - snapshot_finished) * 1000, 1)
+        result["status_timing"] = {
+            "scope": "manager.status; includes backend snapshot, not HTTP/bridge overhead",
+            "snapshot_ms": round((snapshot_finished - started_at) * 1000, 1),
+            "build_ms": build_ms,
+            "total_ms": total_ms,
+            "bridge_budget_ms": STATUS_BRIDGE_BUDGET_MS,
+            "warn_at_ms": STATUS_BRIDGE_WARN_MS,
+            "near_budget": total_ms >= STATUS_BRIDGE_WARN_MS,
+            "over_budget": total_ms > STATUS_BRIDGE_BUDGET_MS,
+            "modules_ms": snapshot.get("timings_ms") or {},
+            "backend_snapshot_duration_ms": snapshot.get("snapshot_duration_ms"),
+        }
+        result["status_duration_ms"] = total_ms
+        if total_ms > STATUS_BRIDGE_BUDGET_MS:
+            result.setdefault("warnings", []).append(
+                "status 本地测量 %.1f ms，超过 %s ms 桥接预算；不要据此直接改为异步/cache" % (
+                    total_ms, STATUS_BRIDGE_BUDGET_MS
+                )
+            )
+        elif total_ms >= STATUS_BRIDGE_WARN_MS:
+            result.setdefault("warnings", []).append(
+                "status 本地测量 %.1f ms，接近 %s ms 桥接预算" % (total_ms, STATUS_BRIDGE_BUDGET_MS)
+            )
+        result["warnings"] = list(dict.fromkeys(result.get("warnings") or []))
+        return result
 
     def feature_status(self, feature_id):
         self._feature(feature_id)
@@ -528,10 +641,19 @@ class Manager:
                 out["runtime_enabled"] = result["runtime_enabled"]
                 out["auto_restore_enabled"] = result["auto_restore_enabled"]
                 out["updated_at"] = result["updated_at"]
+                out["parking_gate"] = result.get("parking_gate")
+                out["uninstall_pending"] = result.get("uninstall_pending")
+                out["status_timing"] = result.get("status_timing")
                 return out
         raise ManagerError("feature status missing")
 
     def _apply_one(self, feature_id, *, side=None):
+        if self._uninstall_requested():
+            return {
+                "ok": False, "code": "uninstall_requested", "action": "apply",
+                "feature_id": feature_id, "applied": False,
+                "message": "检测到卸载标记，worker 到安全边界后退出，未启动新的应用操作",
+            }, {}
         status = self.status()
         item = next((x for x in status["features"] if x["id"] == feature_id), None)
         if item is None:
@@ -571,6 +693,12 @@ class Manager:
         return out, after
 
     def _revert_one(self, feature_id):
+        if self._uninstall_requested():
+            return {
+                "ok": False, "code": "uninstall_requested", "action": "revert",
+                "feature_id": feature_id, "reverted": False,
+                "message": "检测到卸载标记，worker 到安全边界后退出，未启动新的回滚操作",
+            }, {}
         status = self.status()
         item = next((x for x in status["features"] if x["id"] == feature_id), None)
         if item is None:
@@ -647,6 +775,28 @@ class Manager:
                 "action": "restore",
                 "message": "手动恢复需要 confirm 参数；不会在开机时自动执行",
             }
+        if self._uninstall_requested():
+            return {
+                "ok": False,
+                "code": "uninstall_requested",
+                "action": "restore",
+                "manual": True,
+                "results": [],
+                "skipped": [],
+                "message": "检测到卸载标记，未启动手动恢复",
+            }
+        gate = self._parking_gate_now()
+        if gate.get("ok") is not True:
+            return {
+                "ok": False,
+                "code": "park_required",
+                "action": "restore",
+                "manual": True,
+                "parking_gate": gate,
+                "results": [],
+                "skipped": [],
+                "message": "恢复被硬性挡位门控阻止：%s" % (gate.get("reason") or "需 P 挡且车速为 0"),
+            }
         status = self.status()
         pending = set(status["pending_restore"])
         safe_order = [
@@ -656,10 +806,26 @@ class Manager:
         ]
         results = []
         skipped = []
+        aborted = None
+        final_gate = gate
         for fid in safe_order:
+            if self._uninstall_requested():
+                aborted = {
+                    "code": "uninstall_requested",
+                    "message": "检测到卸载标记，在功能 %s 之前停止恢复，等待当前 worker 安全退出" % fid,
+                }
+                break
             if fid not in pending:
                 continue
             current = self.status()
+            current_gate = current.get("parking_gate") if isinstance(current.get("parking_gate"), dict) else {}
+            if current_gate.get("ok") is not True:
+                final_gate = current_gate
+                aborted = {
+                    "code": "park_required",
+                    "message": "恢复过程中挡位门控未通过：%s" % (current_gate.get("reason") or "需 P 挡且车速为 0"),
+                }
+                break
             item = next(x for x in current["features"] if x["id"] == fid)
             if not item["can_apply"]:
                 skipped.append({"feature_id": fid, "reason": item.get("apply_block_reason") or "当前不允许应用"})
@@ -672,15 +838,27 @@ class Manager:
             results.append(out)
             if not out.get("ok"):
                 skipped.append({"feature_id": fid, "reason": out.get("message") or "应用失败"})
+        complete = all(r.get("ok") for r in results) and (bool(results) or not skipped) and aborted is None
+        if aborted:
+            code = aborted["code"]
+        elif complete:
+            code = "ok"
+        else:
+            code = "restore_partial"
+        message = "已恢复记录的 B/C 区功能；EAP/A 区未自动恢复"
+        if aborted:
+            message += "；" + aborted["message"]
         return {
-            "ok": all(r.get("ok") for r in results),
-            "code": "ok" if all(r.get("ok") for r in results) else "restore_partial",
+            "ok": complete,
+            "code": code,
             "action": "restore",
             "manual": True,
             "results": results,
             "skipped": skipped,
+            "aborted": aborted,
+            "parking_gate": final_gate,
             "excluded": status["recovery"]["excluded_from_manual_restore"],
-            "message": "已恢复记录的 B/C 区功能；EAP/A 区未自动恢复",
+            "message": message,
         }
 
     def run(self, action, arg=None):
@@ -761,6 +939,26 @@ def _cache_path():
     return _data_dir() / "status_cache.json"
 
 
+def _uninstall_path():
+    raw = os.environ.get("SZK_DATA_DIR", "").strip()
+    if not raw:
+        return None
+    return Path(raw) / UNINSTALL_MARKER
+
+
+def _read_uninstall_marker():
+    path = _uninstall_path()
+    if path is None or not path.is_file():
+        return None
+    data = _read_json(path)
+    return data if isinstance(data, dict) else {"state": "active_job_preserved"}
+
+
+def _uninstall_marker_exists():
+    path = _uninstall_path()
+    return bool(path is not None and path.is_file())
+
+
 def _read_job():
     job = _read_json(_job_path())
     return job if isinstance(job, dict) else None
@@ -817,6 +1015,178 @@ def _stale_job_unlocked():
     return job
 
 
+def _uninstall_worker_exit_unlocked(final_state, code, message):
+    """Record the worker safe-boundary exit; caller holds _queue_lock()."""
+    path = _uninstall_path()
+    if path is None or not path.is_file():
+        return
+    marker = _read_json(path)
+    if not isinstance(marker, dict):
+        marker = {"version": 1, "state": "active_job_preserved"}
+    marker.update({
+        "state": "worker_exited",
+        "updated_at": now_iso(),
+        "worker_exited_at": now_iso(),
+        "worker_exit": {
+            "job_id": marker.get("job_id"),
+            "job_state": final_state,
+            "code": code,
+            "message": message,
+        },
+    })
+    _atomic_json(path, marker)
+
+
+def _run_uninstall():
+    """on-uninstall hook: preserve DATA_DIR while a job is active.
+
+    PlaidBox applies an 8 second timeout and ignores our exit code, so this
+    decision must be quick and leave a persistent marker.  The already running
+    worker (which executes from DATA_DIR/engine) observes the marker at a safe
+    boundary and exits; new job starts are rejected.  With no active job the
+    caller removes DATA_DIR after this function returns.
+    """
+    try:
+        data_dir = _data_dir()
+    except ManagerError as exc:
+        return {"ok": False, "code": "data_dir_unavailable", "message": str(exc)}, 1
+    with _queue_lock():
+        job = _stale_job_unlocked()
+        active = _job_active(job)
+        if active:
+            marker = {
+                "version": 1,
+                "state": "active_job_preserved",
+                "requested_at": now_iso(),
+                "data_dir": str(data_dir),
+                "job_id": job.get("id"),
+                "active_job": _job_summary(job),
+                "patches_untouched": True,
+                "message": "检测到活动 SZK job；保留 DATA_DIR 并写入持久卸载标记；worker 到安全边界后退出，禁止新 job。",
+            }
+            _atomic_json(_uninstall_path(), marker)
+            return {
+                "ok": True,
+                "code": "uninstall_pending",
+                "uninstall_state": "active_job_preserved",
+                "remove_data_dir": False,
+                "data_preserved": True,
+                "patches_untouched": True,
+                "active_job": _job_summary(job),
+                "message": marker["message"],
+            }, 0
+        return {
+            "ok": True,
+            "code": "uninstall_idle_cleaned",
+            "uninstall_state": "idle_cleaned",
+            "remove_data_dir": True,
+            "data_preserved": False,
+            "removed_runtime_state": True,
+            "patches_untouched": True,
+            "active_job": None,
+            "message": "无活动 SZK job；DATA_DIR 由卸载流程清理，车机补丁和 /home/tesla/.trs_state.json 保留。脚本运行的 worker 不依赖应用目录。",
+            "data_dir": str(data_dir),
+        }, 0
+
+
+def _startup_cleanup():
+    """Startup/upgrade check for a persisted uninstall marker.
+
+    Runs under the same queue lock as job creation and uninstall.  A marker
+    left after a worker has exited can be cleared for a reinstalled manager;
+    an active marker or a still-active worker keeps the blocker.
+    """
+    try:
+        data_dir = _data_dir()
+    except ManagerError as exc:
+        return {"ok": False, "code": "data_dir_unavailable", "message": str(exc)}, 1
+    with _queue_lock():
+        marker = _read_uninstall_marker()
+        job = _stale_job_unlocked()
+        marker_state = marker.get("state") if isinstance(marker, dict) else None
+        marker_present = marker is not None
+        job_active = _job_active(job)
+        worker_pid = job.get("worker_pid") if isinstance(job, dict) else None
+        worker_alive = _pid_alive(worker_pid) if worker_pid else False
+        worker_active = job_active and (not worker_pid or worker_alive)
+        decision = "no_marker"
+        result = {
+            "ok": True,
+            "action": "startup",
+            "uninstall_state": "none",
+            "blocker": False,
+            "cleaned": False,
+            "cleared_marker": False,
+            "cleared_job_state": False,
+            "job": _job_summary(job),
+            "worker_pid": worker_pid,
+            "worker_alive": worker_alive,
+            "worker_active": worker_active,
+        }
+        if marker_present:
+            result["uninstall_state"] = marker_state or "unknown"
+            result["blocker"] = True
+            if marker_state == "worker_exited":
+                if worker_active:
+                    decision = "blocker_worker_active"
+                    result["message"] = "卸载标记为 worker_exited，但仍有活动 worker；保留 blocker 等待退出"
+                else:
+                    marker_path = _uninstall_path()
+                    job_path = _job_path()
+                    try:
+                        if marker_path is not None and marker_path.exists():
+                            marker_path.unlink()
+                            result["cleared_marker"] = True
+                        if job_path.exists():
+                            job_path.unlink()
+                            result["cleared_job_state"] = True
+                    except OSError as exc:
+                        decision = "cleanup_failed"
+                        result.update({
+                            "ok": False,
+                            "code": "startup_cleanup_failed",
+                            "message": "启动清理 uninstall.json/job.json 失败: %s" % exc,
+                        })
+                    else:
+                        decision = "cleared_worker_exited"
+                        result.update({
+                            "previous_uninstall_state": "worker_exited",
+                            "uninstall_state": "none",
+                            "blocker": False,
+                            "cleaned": True,
+                            "message": "worker_exited 且无活动 worker：已清理卸载标记和旧 job 状态，允许新操作",
+                        })
+            elif marker_state == "active_job_preserved":
+                decision = "blocker_active_job_preserved"
+                result["message"] = "marker 为 active_job_preserved；保留 blocker，等待 worker 退出"
+            else:
+                decision = "blocker_marker_unknown"
+                result["message"] = "卸载标记状态未知；保留 blocker，避免误放行"
+        else:
+            result["message"] = "未发现卸载标记；启动检查完成"
+        result["decision"] = decision
+        # A small audit record survives marker/job cleanup and helps post-incident review.
+        record = {
+            "checked_at": now_iso(),
+            "decision": decision,
+            "uninstall_state_before": marker_state if marker_present else None,
+            "job": _job_summary(job),
+            "worker_pid": worker_pid,
+            "worker_alive": worker_alive,
+            "worker_active": worker_active,
+            "cleared_marker": result["cleared_marker"],
+            "cleared_job_state": result["cleared_job_state"],
+            "blocker": result["blocker"],
+            "cleaned": result["cleaned"],
+            "message": result.get("message"),
+        }
+        try:
+            _atomic_json(data_dir / "startup.json", record)
+        except OSError:
+            pass
+        return result, 0 if result.get("ok") else 1
+
+
 def _start_job(action, arg):
     """Validate and launch a detached manager operation. Returns quickly."""
     catalog_path = os.environ.get("SZK_CATALOG", str(DEFAULT_CATALOG))
@@ -840,6 +1210,14 @@ def _start_job(action, arg):
 
     with _queue_lock():
         existing = _stale_job_unlocked()
+        if _uninstall_marker_exists():
+            marker = _read_uninstall_marker() or {}
+            return {
+                "ok": False, "code": "uninstall_pending", "action": action,
+                "uninstall_state": "blocked_by_uninstall",
+                "job": _job_summary(existing),
+                "message": "检测到持久卸载标记，禁止启动新的 SZK 操作；等待当前 worker 在安全边界退出",
+            }, 1
         if _job_active(existing):
             return {
                 "ok": False, "code": "busy", "action": action, "job": _job_summary(existing),
@@ -906,17 +1284,28 @@ def _run_worker(job_id):
         _atomic_json(_job_path(), job)
         action = job.get("action")
         arg = job.get("arg")
+        canceled_at_start = _uninstall_marker_exists()
 
     result = None
     code = 1
-    try:
-        from local_backend import LocalBackend
-        backend = LocalBackend()
-        manager = Manager(catalog_path, backend)
-        result, code = manager.run(action, arg)
-    except Exception as exc:  # noqa: BLE001
-        result = {"ok": False, "code": "worker_error", "action": action, "message": str(exc)}
-        code = 1
+    action_started = False
+    if canceled_at_start:
+        result = {
+            "ok": False,
+            "code": "uninstall_requested",
+            "action": action,
+            "message": "检测到持久卸载标记；worker 在开始执行前退出",
+        }
+    else:
+        action_started = True
+        try:
+            from local_backend import LocalBackend
+            backend = LocalBackend()
+            manager = Manager(catalog_path, backend)
+            result, code = manager.run(action, arg)
+        except Exception as exc:  # noqa: BLE001
+            result = {"ok": False, "code": "worker_error", "action": action, "message": str(exc)}
+            code = 1
 
     try:
         with _queue_lock():
@@ -925,15 +1314,28 @@ def _run_worker(job_id):
                 return 2
             latest = dict(latest)
             result = result if isinstance(result, dict) else {"ok": False, "message": "空结果"}
+            marker_now = _uninstall_marker_exists()
+            aborted = (not action_started) or result.get("code") == "uninstall_requested"
+            final_state = "succeeded" if result.get("ok") else "failed"
+            message = result.get("message") or ("完成" if result.get("ok") else "执行失败")
+            if aborted:
+                final_state = "canceled_by_uninstall"
+                message += "；worker 在安全边界退出（卸载标记）"
+            elif marker_now:
+                message += "；检测到卸载标记，worker 在当前操作完成后退出，未启动后续操作"
             latest.update(
-                state="succeeded" if result.get("ok") else "failed",
+                state=final_state,
                 code=result.get("code") or ("ok" if result.get("ok") else "failed"),
-                message=result.get("message") or ("完成" if result.get("ok") else "执行失败"),
+                message=message,
                 result=result,
                 finished_at=now_iso(),
                 exit_code=code,
+                uninstall_requested=marker_now,
+                uninstall_state="worker_exited" if marker_now else None,
             )
             _atomic_json(_job_path(), latest)
+            if marker_now:
+                _uninstall_worker_exit_unlocked(final_state, latest.get("code") or "", message)
     except Exception:  # noqa: BLE001
         return 1
     return 0 if result.get("ok") else 1
@@ -959,9 +1361,12 @@ def _cached_status(backend, backend_error=None):
                 out = {"ok": True, "runtime_enabled": True, "runtime_mode": "local",
                        "runtime_reason": "后台 SZK 操作进行中", "feature_count": 0,
                        "features": [], "warnings": ["后台操作进行中"]}
+        marker = _read_uninstall_marker()
         out["job"] = _job_summary(job)
         out["busy"] = True
         out["status_stale"] = True
+        out["uninstall_pending"] = marker is not None
+        out["uninstall_state"] = (marker or {}).get("state") if isinstance(marker, dict) else None
         return out, 0
 
     try:
@@ -973,6 +1378,8 @@ def _cached_status(backend, backend_error=None):
         result["job"] = _job_summary(job)
     result["busy"] = False
     result["status_stale"] = False
+    result["uninstall_pending"] = _uninstall_marker_exists()
+    result["uninstall_state"] = (_read_uninstall_marker() or {}).get("state") if result["uninstall_pending"] else None
     try:
         cache = copy.deepcopy(result)
         cache.pop("job", None)
@@ -980,6 +1387,15 @@ def _cached_status(backend, backend_error=None):
         cache["status_stale"] = False
         _atomic_json(_cache_path(), cache)
     except OSError:
+        pass
+    try:
+        _atomic_json(_data_dir() / "status-timing.json", {
+            "measured_at": now_iso(),
+            "status_timing": result.get("status_timing"),
+            "errors": result.get("errors") or [],
+            "warnings": result.get("warnings") or [],
+        })
+    except (OSError, ManagerError):
         pass
     return result, 0
 
@@ -1011,6 +1427,9 @@ def _cached_feature_status(feature_id):
         "job": result.get("job"),
         "busy": result.get("busy"),
         "status_stale": result.get("status_stale"),
+        "parking_gate": result.get("parking_gate"),
+        "uninstall_pending": result.get("uninstall_pending"),
+        "status_timing": result.get("status_timing"),
     })
     return out, 0
 
@@ -1028,6 +1447,16 @@ def run_cli(argv=None):
         if not arg:
             return 2
         return _run_worker(arg)
+
+    if action == "__uninstall":
+        result, code = _run_uninstall()
+        print(json.dumps(result, ensure_ascii=False))
+        return code
+
+    if action == "__startup":
+        result, code = _startup_cleanup()
+        print(json.dumps(result, ensure_ascii=False))
+        return code
 
     if action in QUEUE_ACTIONS:
         result, code = _start_job(action, arg)

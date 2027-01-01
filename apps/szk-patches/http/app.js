@@ -84,9 +84,9 @@
   function maybeNotifyJob(result) {
     const job = result && result.job;
     if (!job || !job.id || job.id === notifiedJobId) return;
-    if (job.state === 'succeeded' || job.state === 'failed') {
+    if (job.state === 'succeeded' || job.state === 'failed' || job.state === 'canceled_by_uninstall') {
       notifiedJobId = job.id;
-      showToast(job.message || (job.state === 'succeeded' ? '操作完成' : '操作失败'), job.state === 'failed');
+      showToast(job.message || (job.state === 'succeeded' ? '操作完成' : '操作未完成'), job.state === 'failed');
     }
   }
 
@@ -176,9 +176,15 @@
     $('buildProfile').textContent = result.build_profile || '未知';
     $('runtimeMode').textContent = result.runtime_enabled ? (observed ? '本地 root' : '本地 · 未观测') : '不可用';
     $('autoRestoreState').textContent = result.auto_restore_enabled ? '开启' : '关闭';
-    $('postApplyState').textContent = result.post_apply_hold_enabled ? '开启' : '关闭';
+    const gate = result.parking_gate || {};
+    $('parkingGateState').textContent = gate.ok ? 'P · 零速' : (gate.code === 'park_required' ? '已阻止' : '未知');
+    $('parkingGateState').title = gate.reason || '';
     $('eapGuardState').textContent = result.eap_guard_present ? '已确认' : '未确认';
-    $('topRuntime').textContent = result.runtime_enabled ? '本地 root · 自动恢复关闭' : '本地运行时不可用';
+    if (result.uninstall_pending) {
+      $('topRuntime').textContent = '卸载处理中 · 禁止新操作';
+    } else {
+      $('topRuntime').textContent = result.runtime_enabled ? '本地 root · 自动恢复关闭' : '本地运行时不可用';
+    }
   }
 
   function updateCatalogMeta(result) {
@@ -192,6 +198,17 @@
   function updateRuntimeBanner(result) {
     const parts = [];
     parts.push('<b>本地运行时：</b>' + escapeHtml(result.runtime_reason || '车机本地 root 执行') + '。');
+    if (result.status_duration_ms != null) {
+      parts.push(' 状态测量：<code>' + escapeHtml(String(result.status_duration_ms)) + ' ms</code> / ' +
+        escapeHtml(String((result.status_timing && result.status_timing.bridge_budget_ms) || 12000)) + ' ms 桥接预算。');
+    }
+    if (result.parking_gate && result.parking_gate.ok !== true) {
+      parts.push('<br><b>硬门控：</b>' + escapeHtml(result.parking_gate.reason || '需 P 挡且车速为 0') + '。');
+    }
+    if (result.uninstall_pending) {
+      parts.push('<br><b>卸载处理中：</b>' + escapeHtml(result.uninstall_state || 'active_job_preserved') +
+        '；DATA_DIR 保留，worker 到安全边界后退出，禁止启动新 job。');
+    }
     if (result.job) {
       const job = result.job;
       parts.push(' 当前任务：<code>' + escapeHtml(String(job.action || '')) +
@@ -286,7 +303,8 @@
       const candidates = result.recovery && Array.isArray(result.recovery.manual_restore_candidates)
         ? result.recovery.manual_restore_candidates : [];
       const active = jobActive(result);
-      $('restoreBtn').disabled = !(runtimeReady() && !active && candidates.length > 0);
+      const gateOk = Boolean(result.parking_gate && result.parking_gate.ok === true);
+      $('restoreBtn').disabled = !(runtimeReady() && !active && !result.uninstall_pending && gateOk && candidates.length > 0);
       $('restoreBtn').textContent = candidates.length
         ? '恢复 B/C 区（需确认）· ' + candidates.length : '恢复 B/C 区（需确认）';
       setApiResult(active ? 'job:' + result.job.state : 'status', result);
@@ -321,7 +339,9 @@
     const forward = op === 'apply' || (op === 'switch' && (!feature || feature.runtime_state !== 'on'));
     const title = feature && feature.title ? feature.title : id;
     let confirmText = '确认' + (forward ? '应用' : '回滚') + '「' + title + '」（' + id + '）？\n' +
-      '该操作会调用车机本地 SZK 引擎并可能重启 QtCar 相关服务；请在车辆 Ready + P 挡并确认风险后继续。';
+      '该操作会调用车机本地 SZK 引擎并可能重启 QtCar 相关服务。\n' +
+      '后端会通过 /usr/local/bin/lv 强制检查 P 挡和车速 0；读取失败或不在 P 挡/零速时直接拒绝。\n' +
+      '请在车辆 Ready + P 挡并确认风险后继续。';
     if (!forward && feature && Array.isArray(feature.revert_effects) && feature.revert_effects.length) {
       confirmText += '\n将联动回滚：' + feature.revert_effects.join('、');
     }
@@ -353,6 +373,7 @@
     const ok = window.confirm(
       '确认手动恢复已记录的 B/C 区功能（' + candidates.join(', ') + '）？\n' +
       '只恢复 manual_restore_safe 功能；EAP 与 A 区 (mcu/live/webcam_full/noflash) 不会恢复。\n' +
+      '后端会强制检查 P 挡和车速 0；读取失败或不在 P 挡/零速时直接拒绝。\n' +
       '该操作会实际应用补丁并重启相关 QtCar 服务，请在车辆 Ready + P 挡并确认现场风险后继续。'
     );
     if (!ok) return;

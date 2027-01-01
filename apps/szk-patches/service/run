@@ -1,6 +1,6 @@
 #!/bin/bash
 # SZK companion service: heartbeat plus one-time runtime unpack warm-up.
-# Auto-restore is intentionally disabled in 0.2.0. It must not call restore.py,
+# Auto-restore is intentionally disabled in 0.2.1. It must not call restore.py,
 # write DataValues, remount libraries, or modify VAPI/autopilot values at boot.
 set -u
 

@@ -14,7 +14,7 @@
         <img class="brand-mark" src="./mark.png" alt="">
         <div>
           <div class="brand-title">SZK Patches</div>
-          <div class="brand-sub">PlaidBox L4 · Local Root Runtime · v0.2.0</div>
+          <div class="brand-sub">PlaidBox L4 · Local Root Runtime · v0.2.1</div>
         </div>
       </div>
       <div class="runtime-pill">
@@ -34,7 +34,7 @@
         <div><span>本机构建</span><b id="buildProfile">检查中</b></div>
         <div><span>运行时</span><b id="runtimeMode">本地 root</b></div>
         <div><span>自动恢复</span><b id="autoRestoreState">关闭</b></div>
-        <div><span>后置保持</span><b id="postApplyState">关闭</b></div>
+        <div><span>挡位门控</span><b id="parkingGateState">未知</b></div>
         <div><span>EAP/A 保护</span><b id="eapGuardState">未知</b></div>
       </div>
     </section>
@@ -71,7 +71,9 @@
           <li>自动恢复关闭。重启后仅能手动确认恢复记录的 <b>B/C 区</b>；<b>EAP 与 A 区（mcu/live/webcam_full/noflash）</b>需要逐项确认应用。</li>
           <li><b>EAP</b> 提供 AMD 300.12 的 Utils 重启保护；A 区功能应用前要求该保护哈希匹配。EAP 变更前需先回滚 A 区。</li>
           <li><b>mcu / webcam_full / noflash</b> 共用 QtCarServer/GUI 副本，按依赖顺序操作；回滚 webcam_full 会联动清理 mcu/live。</li>
-          <li>SZK 引擎使用车机本地 root 执行，不经过 Mac SSH/Tailscale；变更前请确认车辆 Ready + P 挡，卸载前先逐项回滚。</li>
+          <li><b>后端硬性门控：</b>apply、restore、revert 执行前通过 <code>/usr/local/bin/lv</code> 检查 <b>P 挡 + 车速 0</b>；读取失败或非 P/非零速直接返回 <code>park_required</code>，UI 提示不能替代该检查。</li>
+          <li>SZK 引擎使用车机本地 root 执行，不经过 Mac SSH/Tailscale；变更前仍需确认车辆 Ready + P 挡。</li>
+          <li><b>卸载策略：</b>卸载管理器<b>不会自动回滚</b>已应用补丁，也不修改 <code>/home/tesla/.trs_state.json</code>；卸载前必须在本页逐项回滚。活动 job 期间会保留 DATA_DIR 并写入卸载标记，worker 到安全边界后退出，新 job 停用。</li>
         </ul>
       </article>
       <article class="panel">
@@ -87,8 +89,8 @@
     </section>
 
     <footer class="footnote">
-      <span>SZK 0.2.0 · 本地 root 执行 · 自动恢复关闭。旧 Mac SSH/Tailscale 通道不随应用分发。</span>
-      <span>打包的 restore.py 已移除 EAP 后置保持步骤，且管理器不会自动调用它。高风险功能仍需实车逐项确认。</span>
+      <span>SZK 0.2.1 · 本地 root 执行 · 自动恢复关闭 · P 挡/零速硬门控。旧 Mac SSH/Tailscale 通道不随应用分发。</span>
+      <span>卸载管理器不自动回滚补丁；卸载前必须逐项回滚。打包的 restore.py 已移除 EAP 后置保持步骤，且管理器不会自动调用它。</span>
     </footer>
   </main>
 

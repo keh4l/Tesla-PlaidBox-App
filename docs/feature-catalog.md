@@ -32,7 +32,7 @@
 {"groups":["vent","otahide","drivemodes30012","summon30012"],"eap":1,"live":1,"mcu":1,"webcam_full":1,"noflash":1}
 ```
 
-## 相关命令（0.2.0 管理器）
+## 相关命令（0.2.1 管理器）
 
 优先通过管理器控制页操作。helper 位于已安装应用的 `backend/helper.sh`，写操作会进入后台队列并由 UI 轮询真实状态：
 
@@ -45,6 +45,6 @@ bash "$APP/backend/helper.sh" "revert vent"
 bash "$APP/backend/helper.sh" "restore confirm"
 ```
 
-`restore confirm` 只恢复记录中的 B/C 区，EAP 与 A 区不自动恢复。真实应用/回滚必须在车机 Ready + P 挡并逐项确认后执行；当前没有连接车机。
+`restore confirm` 只恢复记录中的 B/C 区，EAP 与 A 区不自动恢复。apply/restore/revert 均由后端读取 `/usr/local/bin/lv` 强制校验 P 挡与零速；真实应用/回滚必须在车机 Ready + P 挡并逐项确认后执行。卸载管理器不自动回滚补丁，卸载前需逐项回滚。当前没有连接车机。
 
 完整故障经验和回滚注意见 `reference/incident-2027-01-01.md`。

@@ -5,7 +5,7 @@ PlaidBox 自定义软件源与原生功能封装：
 - **AllPlay（无线 CarPlay）**：以伴生服务形式安装、启动和卸载。
 - **SZK 车机补丁**：用一个管理器应用承载各功能开关；按组应用/回滚、记录状态并处理重启后的恢复。
 
-> 当前在线源：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`（GitHub Pages，ECDSA P-256 签名索引）。AllPlay 已完成本地实现与应用包构建；SZK 管理器 0.2.0 已接入打包的本地 root 运行时、真实状态与逐项开关。车机安装、卸载和 SZK 操作尚未执行，需先完成只读预检并逐项确认。
+> 当前在线源：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`（GitHub Pages，ECDSA P-256 签名索引）。AllPlay 已完成本地实现与应用包构建；SZK 管理器 0.2.1 已在本地接入打包的本地 root 运行时、真实状态与逐项开关，并为写入增加 P 挡+零速硬门控及卸载 job 保护；本轮未发布 0.2.1，线上 SZK 仍为 0.2.0。车机安装、卸载和 SZK 操作尚未执行，需先完成只读预检并逐项确认。
 >
 > **新会话请先读**：[`docs/status.md`](docs/status.md)（车辆/验证状态与交接）、[`reference/incident-2027-01-01.md`](reference/incident-2027-01-01.md)（SZK 故障记录）、[`docs/feature-catalog.md`](docs/feature-catalog.md)（功能 ID 与依赖）、[`reference/README.md`](reference/README.md)（参考资料索引）。
 
@@ -20,7 +20,7 @@ PlaidBox 自定义软件源与原生功能封装：
 | 源码目录 | PlaidBox app_id | 状态 | 说明 |
 |---|---|---|---|
 | `apps/allplay` | `tesla-plaidbox.allplay` | 本地实现完成，待实车/商店验证 | L4 WebApp + 伴生服务；首次安装等待用户点击启动，启动/重启要求 P 挡与零速，支持停止、日志、蓝牙/热点请求与卸载清理 |
-| `apps/szk-patches` | `tesla-plaidbox.szk-patches` | 本地运行时与测试完成，待实车验证 | 打包 SZK 核心引擎与 CPython 运行时，车机本地 root 按功能 ID 查询/应用/回滚；自动重启恢复关闭，手动恢复仅 B/C 区 |
+| `apps/szk-patches` | `tesla-plaidbox.szk-patches` | 本地安全加固完成，待实车验证 | 打包 SZK 核心引擎与 CPython 运行时，车机本地 root 按功能 ID 查询/应用/回滚；写入强制 P 挡+零速；自动重启恢复关闭，手动恢复仅 B/C 区；卸载不自动回滚补丁 |
 
 构建：
 
@@ -52,4 +52,4 @@ docs/               架构、包格式和测试说明
 - PlaidBox 普通应用是 Chromium WebApp；AllPlay 和 SZK 的 native/root 操作需要 **L4 伴生服务 + backend/helper.sh**。
 - 软件源包格式：顶层目录名为 `<app_id>`，包含 `tpkg.json`、`webapp.json`、`config`、可选 `backend/helper.sh`、`service/run`/`service/stop` 和资源。
 - 源码中不放任何 SSH 私钥、车机私钥、令牌或带凭据的 URL。
-- SZK 补丁属于运行时 bind-mount，重启即失效；管理器保存启用集合，0.2.0 自动恢复关闭，手动确认仅恢复 B/C 区。
+- SZK 补丁属于运行时 bind-mount，重启即失效；管理器保存启用集合，0.2.1 自动恢复关闭，手动确认仅恢复 B/C 区。所有 apply/restore/revert 由后端检查 P 挡+零速；卸载管理器不自动回滚，卸载前需逐项回滚。

@@ -559,13 +559,19 @@ spawn_worker() {
 radio_values() {
     RADIO_BT="unknown"
     RADIO_HOTSPOT="unknown"
+    RADIO_VABLOCK="unknown"
+    RADIO_SIMSHARE="unknown"
+    RADIO_MFI_MISSING="false"
     RADIO_PENDING=""
-    local version="" bt="" hotspot="" pending=""
+    local version="" bt="" hotspot="" pending="" hci="" role="" wifi="" vablock="" simshare="" mfi=""
     if [ -r "$ROOTD_STATE_FILE" ]; then
-        IFS=' ' read -r version bt hotspot pending _ < "$ROOTD_STATE_FILE" || true
+        IFS=' ' read -r version bt hotspot pending hci role wifi vablock simshare mfi < "$ROOTD_STATE_FILE" || true
         case "$version" in v[1-5]) ;; *) return 0 ;; esac
         case "$bt" in 1) RADIO_BT="on" ;; 0) RADIO_BT="off" ;; esac
         case "$hotspot" in 1) RADIO_HOTSPOT="on" ;; 0) RADIO_HOTSPOT="off" ;; esac
+        case "$vablock" in 1) RADIO_VABLOCK="on" ;; 0) RADIO_VABLOCK="off" ;; esac
+        case "$simshare" in 1) RADIO_SIMSHARE="on" ;; 0) RADIO_SIMSHARE="off" ;; esac
+        case "$mfi" in 1) RADIO_MFI_MISSING="true" ;; 0) RADIO_MFI_MISSING="false" ;; esac
         case "$pending" in
             ''|*[!0-9]*) ;;
             *)
@@ -631,6 +637,8 @@ cmd_status() {
         --argjson worker "$worker" --argjson rootd "$rootd" --argjson usb "$usb" \
         --argjson rx "$rx" --argjson view "$view" --arg bt "$RADIO_BT" \
         --arg hotspot "$RADIO_HOTSPOT" --arg pending "$RADIO_PENDING" \
+        --arg vablock "$RADIO_VABLOCK" --arg simshare "$RADIO_SIMSHARE" \
+        --argjson mfi "$RADIO_MFI_MISSING" \
         --argjson user_started "$user_started" \
         --arg deployed "$([ -f "$DEPLOY_DIR/.package-sha256" ] && echo true || echo false)" \
         '{
@@ -638,7 +646,8 @@ cmd_status() {
           desired:$desired, active:$active, service_running:$sv, worker_alive:$worker,
           user_started:$user_started, deployed:($deployed == "true"), updated_at:$ts,
           pids:{rootd:$rootd, usb:$usb, receiver:$rx, view:$view},
-          radio:{bluetooth:$bt, hotspot:$hotspot, pending:$pending},
+          radio:{bluetooth:$bt, hotspot:$hotspot, pending:$pending,
+                 va_block:$vablock, sim_share:$simshare, mfi_missing:$mfi},
           last_error:$err
         }'
 }
@@ -734,8 +743,8 @@ cmd_request() {
 
 cmd_radio() {
     local name="${1:-}" value="${2:-}" rc=0 out=""
-    case "$name" in bluetooth|hotspot) ;; *)
-        json_error "只支持 bluetooth 或 hotspot" "invalid_argument"
+    case "$name" in bluetooth|hotspot|va-block|sim-share) ;; *)
+        json_error "只支持 bluetooth、hotspot、va-block 或 sim-share" "invalid_argument"
         return 2
         ;;
     esac

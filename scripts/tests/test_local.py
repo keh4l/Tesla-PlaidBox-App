@@ -317,7 +317,7 @@ class PackageShapeTests(unittest.TestCase):
                 self.assertEqual(meta["app_id"], app_id)
                 self.assertEqual(meta["permission_level"], "L4")
                 if app_id == "tesla-plaidbox.allplay":
-                    self.assertEqual(meta["version"], "1.0.2")
+                    self.assertEqual(meta["version"], "1.0.3")
                     payload = tf.extractfile(
                         f"{app_id}/payload/allplay-tesla-deploy.tar.gz"
                     ).read()
@@ -1659,7 +1659,20 @@ class AllPlayLifecycleTests(unittest.TestCase):
         status = self.status()
         self.assertEqual(status["radio"]["bluetooth"], "on")
         self.assertEqual(status["radio"]["hotspot"], "off")
+        self.assertEqual(status["radio"]["va_block"], "on")
+        self.assertEqual(status["radio"]["sim_share"], "off")
+        self.assertFalse(status["radio"]["mfi_missing"])
         self.assertTrue(status["radio"]["pending"] == "")
+        result, data = self.helper("radio", "va-block", "off")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(data["ok"], data)
+        result, data = self.helper("radio", "sim-share", "on")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(data["ok"], data)
+        request_log = (self.root / "fake/rootd-request.log").read_text(encoding="utf-8")
+        self.assertIn("--request va-block off", request_log)
+        self.assertIn("--request sim-share on", request_log)
+        radio_state.write_text("v5 1 0 0 0 0 0 1 0 0\n", encoding="utf-8")
 
         t0 = time.time()
         result, data = self.helper("stop")

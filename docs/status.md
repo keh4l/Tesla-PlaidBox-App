@@ -4,6 +4,7 @@
 
 ## 本地实现与最近状态（2027-01-01）
 
+- 2027-01-02 AllPlay 1.0.3：重做控制页 UI/UX，改为接近原版 AllPlay 的一键启动与开关式控制；新增“屏蔽 OTA 更新”（va-block）和“共享 SIM 流量”（sim-share）快捷开关，移除确认弹窗，详情/日志折叠。
 - 2027-01-01 后续变更：AllPlay 1.0.2 与 SZK 管理器 0.2.3 移除 P 挡/零速硬门控。AllPlay 启动/重启/自动启动不再读取 `lv`；SZK 的 `parking_gate` 保留为纯诊断（`diagnostic_only: true`），`lv` 返回 `<invalid>`、非 P 挡或非零速不再阻止 apply/revert/restore。自动恢复关闭、EAP/A 不自动恢复、不自动应用补丁、卸载不自动回滚等边界不变。
 - 2027-01-01 发布验证：AllPlay 1.0.2（2,071,827 B，SHA-256 `af9f917d975d346b9d2440ccbe25dce957714ba5fa3450090aa53c80723fd39a`）与 SZK 管理器 0.2.3（44,742,952 B，SHA-256 `13beeac26d9b5d909f2274aafd76e600c45dee452eb0f396b0371722488a8be7`）已提交（`0acfc00`）并通过 GitHub Pages workflow `53160891338` 发布成功；`verify_source.py source --require-signature` 通过（公钥指纹 `00557ac77dd0191e7ac5322c4db3dd672e2470445e2a2e1de4038c2d3a836b1e`）；线上 `index.json` 已包含 1.0.2 与 0.2.3（同时保留 AllPlay 1.0.1/1.0.0 及 SZK 0.2.2/0.2.1/0.2.0/0.1.0），两个新包 HTTP 下载大小与索引一致、SHA-256 与索引一致；本地测试 34 项通过。车辆侧未安装、未执行任何 apply。
 

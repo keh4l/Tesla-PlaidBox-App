@@ -2,14 +2,14 @@
   "app_id": "tesla-plaidbox.allplay",
   "name": "AllPlay 无线 CarPlay",
   "launcher_title_ascii": "AllPlay",
-  "summary": "AllPlay 控制台：首次 L4 安装后等待用户手动启动，之后由 L4 伴生服务解包并运行 2026.26.300.12 构建，支持停止、重启、日志与卸载清理。",
+  "summary": "AllPlay 控制台：一键启动与开关式蓝牙/热点/高级功能控制，首次 L4 安装后等待用户手动启动，由 L4 伴生服务解包并运行 2026.26.300.12 构建，支持停止、重启、日志与卸载清理。",
   "category": "tools",
   "type": "webapp",
   "surfaces": [
     "dock"
   ],
   "switch_meta": {},
-  "version": "1.0.2",
+  "version": "1.0.3",
   "glyph": "AP",
   "color": "linear-gradient(135deg,#0e7490,#0891b2)",
   "permission_level": "L4",
@@ -47,5 +47,5 @@
     ]
   },
   "min_store_version": "2.9.0",
-  "changelog": "v1.0.2：移除启动、重启和自动启动的 P 挡/零速硬门控；lv 返回 <invalid>、非 P 挡或非零速不再阻止启动/重启。首次安装仍需手动启动，上游蓝牙切换仍要求 Ready + P 挡。"
+  "changelog": "v1.0.3：重做控制页 UI/UX，改为接近原版 AllPlay 的一键启动与开关式控制：CarPlay 蓝牙、Wi‑Fi 热点、屏蔽 OTA 更新、共享 SIM 流量均可直接切换，移除操作确认弹窗，技术详情与日志折叠显示；启动/重启仍不受挡位/车速阻断。"
 }

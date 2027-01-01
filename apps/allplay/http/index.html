@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>AllPlay 控制台</title>
+  <title>AllPlay</title>
   <link rel="stylesheet" href="./app.css">
 </head>
 <body>
@@ -14,7 +14,7 @@
         <img class="brand-mark" src="./mark.png" alt="">
         <div>
           <div class="brand-title">AllPlay</div>
-          <div class="brand-sub">Wireless CarPlay · PlaidBox L4</div>
+          <div class="brand-sub">无线 CarPlay · PlaidBox L4</div>
         </div>
       </div>
       <div class="status-pill" id="statusPill" data-tone="unknown" aria-live="polite">
@@ -23,121 +23,130 @@
       </div>
     </header>
 
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="eyebrow">COMPANION CONTROL</p>
-        <h1>让无线 CarPlay<br>只在你需要时运行。</h1>
-        <p class="lede">控制已安装的 AllPlay 伴生服务，查看运行实例与日志，并在需要时向蓝牙广播和 Wi‑Fi 热点发出开启请求。</p>
+    <section class="status-card">
+      <div class="status-main">
+        <div class="status-badge" aria-hidden="true">CarPlay</div>
+        <div class="status-copy-wrap">
+          <p class="eyebrow">WIRELESS CARPLAY</p>
+          <h1 id="heroTitle">AllPlay</h1>
+          <p class="status-copy" id="statusCopy">正在读取 AllPlay 状态…</p>
+        </div>
       </div>
-      <dl class="hero-meta">
-        <div>
-          <dt>应用版本</dt>
-          <dd id="appVersion">—</dd>
-        </div>
-        <div>
-          <dt>部署状态</dt>
-          <dd id="deployState">—</dd>
-        </div>
-        <div>
-          <dt>伴生服务</dt>
-          <dd id="svcState">—</dd>
-        </div>
-      </dl>
+      <div class="status-actions">
+        <button class="btn btn-primary btn-hero" id="startBtn" type="button">启动 AllPlay</button>
+        <button class="btn" id="restartBtn" type="button">重启</button>
+        <button class="btn btn-danger" id="stopBtn" type="button">停止</button>
+      </div>
+      <div class="meta-row">
+        <span class="chip" id="desiredChip">—</span>
+        <span class="chip" id="radioChip">蓝牙 — · 热点 —</span>
+        <span class="chip" id="versionChip">v—</span>
+      </div>
     </section>
 
     <div class="banner banner-warn" id="bridgeBanner" hidden>
-      未检测到 PlaidBox 宿主机桥接。请在 PlaidBox 内打开；签名源会按包请求的 L4 安装，未签名调试源默认 L1，需要手动选择或调整为 L4，否则状态与控制接口不可用。
-    </div>
-    <div class="banner banner-park" id="parkBanner">
-      <b>使用提醒：</b>建议在车辆 Ready + P 挡下启动、重启或停止。控制台不会因挡位或车速读数阻止操作；上游蓝牙切换仍要求车辆 Ready + P 挡。
+      未检测到 PlaidBox 宿主机桥接。请在 PlaidBox 内打开此页面。
     </div>
     <div class="banner banner-info" id="firstRunBanner" hidden>
-      首次 L4 安装后 AllPlay 保持停止。请在本页点击“启动”。
+      首次 L4 安装后 AllPlay 保持停止。点击上方“启动 AllPlay”即可开始。
     </div>
     <div class="banner banner-error" id="errorBanner" hidden></div>
 
     <section class="grid">
-      <article class="panel control-panel">
+      <article class="panel">
         <div class="panel-heading">
           <div>
-            <p class="eyebrow">SERVICE</p>
-            <h2>服务控制</h2>
+            <p class="eyebrow">CONNECT</p>
+            <h2>连接与配对</h2>
           </div>
-          <span class="chip" id="desiredChip">—</span>
+          <span class="chip" id="pairChip">iPhone</span>
         </div>
-        <div class="button-row">
-          <button class="btn btn-primary" id="startBtn" type="button">启动</button>
-          <button class="btn" id="restartBtn" type="button">重启</button>
-          <button class="btn btn-danger" id="stopBtn" type="button">停止</button>
+
+        <div class="switch-list">
+          <div class="switch-row">
+            <span class="switch-icon" aria-hidden="true">BT</span>
+            <div class="switch-copy">
+              <b>CarPlay 蓝牙</b>
+              <small id="btState">未知</small>
+            </div>
+            <button class="switch" id="btSwitch" type="button" role="switch" aria-checked="false"
+              aria-label="CarPlay 蓝牙" data-radio-toggle="bluetooth"></button>
+          </div>
+          <div class="switch-row">
+            <span class="switch-icon switch-icon-wifi" aria-hidden="true">WiFi</span>
+            <div class="switch-copy">
+              <b>Wi‑Fi 热点</b>
+              <small id="hotspotState">未知</small>
+            </div>
+            <button class="switch" id="hotspotSwitch" type="button" role="switch" aria-checked="false"
+              aria-label="Wi-Fi 热点" data-radio-toggle="hotspot"></button>
+          </div>
         </div>
-        <p class="hint" id="actionHint">建议在车辆 Ready 且处于 P 挡时操作；启动与重启不再检查挡位和车速。</p>
-        <div class="pid-grid" aria-label="AllPlay 运行实例">
+        <p class="hint">开启后，已配对的 iPhone 靠近车辆会自动连接。蓝牙切换需要车辆 Ready + P 挡。</p>
+
+        <ol class="steps">
+          <li><span>1</span><p>打开上方 <b>CarPlay 蓝牙</b> 和 <b>Wi‑Fi 热点</b>，等待两项都就绪。</p></li>
+          <li><span>2</span><p>在车机底栏打开 <b>AllPlay</b>，点齿轮进入设置，选择“配对新手机”。</p></li>
+          <li><span>3</span><p>让 iPhone 停留在“设置 → 蓝牙”，核对名称与地址尾号后确认配对。</p></li>
+        </ol>
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">ADVANCED</p>
+            <h2>高级功能</h2>
+          </div>
+          <span class="chip">原版设置快捷开关</span>
+        </div>
+
+        <div class="switch-list">
+          <div class="switch-row">
+            <span class="switch-icon switch-icon-ota" aria-hidden="true">OTA</span>
+            <div class="switch-copy">
+              <b>屏蔽 OTA 更新</b>
+              <small id="otaState">未知</small>
+            </div>
+            <button class="switch" id="otaSwitch" type="button" role="switch" aria-checked="false"
+              aria-label="屏蔽 OTA 更新" data-radio-toggle="va-block"></button>
+          </div>
+          <div class="switch-row">
+            <span class="switch-icon switch-icon-sim" aria-hidden="true">SIM</span>
+            <div class="switch-copy">
+              <b>共享 SIM 流量</b>
+              <small id="simState">未知</small>
+            </div>
+            <button class="switch" id="simSwitch" type="button" role="switch" aria-checked="false"
+              aria-label="共享 SIM 流量" data-radio-toggle="sim-share"></button>
+          </div>
+        </div>
+        <p class="hint">热点名称与密码、固定窗口大小、自动恢复延时等更多选项，可在车机 AllPlay 设置页中调整。</p>
+        <p class="hint hint-warn" id="mfiWarning" hidden>未检测到可用的 MFi 身份，蓝牙配对可能不可用。</p>
+
+        <div class="note-card">
+          <b>使用建议</b>
+          <p>建议在车辆 Ready + P 挡下启动、重启或停止；启动与重启不再检查挡位和车速。首次 L4 安装后需手动点击“启动 AllPlay”。</p>
+        </div>
+      </article>
+    </section>
+
+    <details class="panel details-panel" id="detailsPanel">
+      <summary>
+        <span>
+          <span class="eyebrow">DETAILS</span>
+          <b>运行详情与日志</b>
+        </span>
+        <span class="summary-hint">点击展开</span>
+      </summary>
+      <div class="details-body">
+        <div class="meta-grid">
+          <div><span>应用版本</span><b id="appVersion">—</b></div>
+          <div><span>部署状态</span><b id="deployState">—</b></div>
+          <div><span>伴生服务</span><b id="svcState">—</b></div>
           <div><span>rootd</span><b id="pidRootd">—</b></div>
           <div><span>USB</span><b id="pidUsb">—</b></div>
           <div><span>receiver</span><b id="pidReceiver">—</b></div>
           <div><span>view</span><b id="pidView">—</b></div>
-        </div>
-      </article>
-
-      <article class="panel radio-panel">
-        <div class="panel-heading">
-          <div>
-            <p class="eyebrow">RADIO REQUESTS</p>
-            <h2>连接准备</h2>
-          </div>
-          <span class="chip" id="radioChip">蓝牙 — · 热点 —</span>
-        </div>
-        <p class="hint">先启动 AllPlay，再按需发出请求。蓝牙切换需要车机 Ready + P 挡；热点和蓝牙也可以在 AllPlay 设置页里控制。</p>
-        <div class="radio-row">
-          <div class="radio-name">
-            <span class="radio-icon">BT</span>
-            <div>
-              <b>蓝牙广播</b>
-              <small id="btState">未知</small>
-            </div>
-          </div>
-          <div class="mini-actions">
-            <button class="btn btn-small" type="button" data-radio="bluetooth" data-value="on">请求开启</button>
-            <button class="btn btn-small btn-quiet" type="button" data-radio="bluetooth" data-value="off">关闭</button>
-          </div>
-        </div>
-        <div class="radio-row">
-          <div class="radio-name">
-            <span class="radio-icon radio-icon-wifi">WiFi</span>
-            <div>
-              <b>Wi‑Fi 热点</b>
-              <small id="hotspotState">未知</small>
-            </div>
-          </div>
-          <div class="mini-actions">
-            <button class="btn btn-small" type="button" data-radio="hotspot" data-value="on">请求开启</button>
-            <button class="btn btn-small btn-quiet" type="button" data-radio="hotspot" data-value="off">关闭</button>
-          </div>
-        </div>
-      </article>
-
-      <article class="panel setup-panel">
-        <div class="panel-heading">
-          <div>
-            <p class="eyebrow">PAIRING</p>
-            <h2>首次配对</h2>
-          </div>
-          <span class="chip">iPhone</span>
-        </div>
-        <ol class="steps">
-          <li><span>01</span><p>建议车辆处于 <b>Ready + P 挡</b>（上游蓝牙切换需要），打开本页的蓝牙广播与 Wi‑Fi 热点，或到 AllPlay 设置中开启。</p></li>
-          <li><span>02</span><p>在车机底栏打开 <b>AllPlay</b>，进入设置页点击“配对新手机”。</p></li>
-          <li><span>03</span><p>让 iPhone 停留在“设置 → 蓝牙”页面，核对设备名和地址尾号后确认配对，并允许 CarPlay。</p></li>
-        </ol>
-        <p class="hint">配对数据位于车机临时目录。车机重启或卸载清理后可能需要重新配对。</p>
-      </article>
-    </section>
-
-    <section class="panel logs-panel">
-      <div class="panel-heading logs-heading">
-        <div>
-          <p class="eyebrow">DIAGNOSTICS</p>
-          <h2>运行日志</h2>
         </div>
         <div class="log-tools">
           <label class="select-label" for="logSelect">日志源</label>
@@ -152,27 +161,20 @@
           </select>
           <button class="btn btn-small" id="logsRefreshBtn" type="button">刷新日志</button>
         </div>
+        <pre id="logOutput" class="log-output" tabindex="0">选择日志源后读取最近 80 行。</pre>
       </div>
-      <pre id="logOutput" class="log-output" tabindex="0">选择日志源后读取最近 80 行。</pre>
-    </section>
+    </details>
+
+    <div class="banner banner-park" id="parkBanner">
+      <b>使用提醒：</b>建议在车辆 Ready + P 挡下操作；启动与重启不再检查挡位和车速，上游蓝牙切换仍要求 Ready + P 挡。
+    </div>
 
     <footer class="footnote">
       <span>上游构建：Tesla 2026.26.300.12 / AMD</span>
-      <span>卸载由 PlaidBox 触发；清理会停止 AllPlay 并移除运行时文件。QtCar 中已注入的启动项在下次 QtCar 或车机重启后彻底消失。</span>
+      <span>卸载由 PlaidBox 触发；清理会停止 AllPlay 并移除运行时文件，已注入的启动项在下次 QtCar 或车机重启后消失。</span>
     </footer>
   </main>
 
-  <div class="modal" id="confirmModal" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-      <p class="eyebrow">CONFIRM</p>
-      <h2 id="confirmTitle"></h2>
-      <p id="confirmText"></p>
-      <div class="modal-actions">
-        <button class="btn" id="confirmCancel" type="button">取消</button>
-        <button class="btn btn-primary" id="confirmOk" type="button">确认</button>
-      </div>
-    </div>
-  </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="./appstore-bridge.js"></script>

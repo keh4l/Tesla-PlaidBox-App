@@ -26,6 +26,17 @@
     cleanup_pending: 'wait',
     unknown: 'idle'
   };
+  const STATE_COPY = {
+    running: 'AllPlay 正在运行。在车机底栏点击 AllPlay 图标进入 CarPlay。',
+    starting: '正在准备 AllPlay，稍候片刻…',
+    stopping: '正在停止 AllPlay…',
+    stopped: 'AllPlay 已停止。点击“启动 AllPlay”开始使用。',
+    awaiting_user: '点击“启动 AllPlay”开始使用；首次安装不会自动启动。',
+    degraded: '伴生服务状态异常，可尝试重启 AllPlay。',
+    error: 'AllPlay 遇到问题，请查看下方运行日志。',
+    cleanup_pending: '正在清理 AllPlay 运行文件…',
+    unknown: '正在读取 AllPlay 状态…'
+  };
   const DESIRED_LABELS = {
     stopped: '用户已停止',
     running: '期望运行',
@@ -34,8 +45,14 @@
   const RADIO_LABELS = {
     on: '已开启',
     off: '已关闭',
-    pending: '切换中',
+    pending: '切换中…',
     unknown: '未知'
+  };
+  const RADIO_NAMES = {
+    bluetooth: { key: 'bluetooth', label: 'CarPlay 蓝牙', request: 'bluetooth' },
+    hotspot: { key: 'hotspot', label: 'Wi‑Fi 热点', request: 'hotspot' },
+    'va-block': { key: 'va_block', label: '屏蔽 OTA 更新', request: 'va-block' },
+    'sim-share': { key: 'sim_share', label: '共享 SIM 流量', request: 'sim-share' }
   };
   const LOG_EMPTY = '该日志源尚不存在，或 AllPlay 还未运行。';
 
@@ -45,7 +62,6 @@
   let statusLoading = false;
   let refreshTimer = 0;
   let toastTimer = 0;
-  let confirmResolver = null;
 
   function setText(id, value) {
     const node = $(id);
@@ -59,23 +75,6 @@
     node.hidden = false;
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => { node.hidden = true; }, isError ? 6500 : 4200);
-  }
-
-  function closeConfirm(answer) {
-    $('confirmModal').hidden = true;
-    const resolver = confirmResolver;
-    confirmResolver = null;
-    if (resolver) resolver(Boolean(answer));
-  }
-
-  function askConfirm(title, text, confirmLabel) {
-    if (confirmResolver) closeConfirm(false);
-    setText('confirmTitle', title);
-    setText('confirmText', text);
-    setText('confirmOk', confirmLabel || '确认');
-    $('confirmModal').hidden = false;
-    $('confirmOk').focus();
-    return new Promise((resolve) => { confirmResolver = resolve; });
   }
 
   async function callHelper(args) {
@@ -106,14 +105,34 @@
     return RADIO_LABELS[value] || value || RADIO_LABELS.unknown;
   }
 
+  function radioState(name) {
+    const radio = (lastStatus && lastStatus.radio) || {};
+    const meta = RADIO_NAMES[name];
+    const value = meta ? radio[meta.key] : 'unknown';
+    return value || 'unknown';
+  }
+
+  function renderSwitch(name) {
+    const meta = RADIO_NAMES[name];
+    if (!meta) return;
+    const value = radioState(name);
+    const button = document.querySelector('[data-radio-toggle="' + name + '"]');
+    if (!button) return;
+    button.setAttribute('aria-checked', value === 'on' ? 'true' : 'false');
+    button.dataset.pending = value === 'pending' ? 'true' : 'false';
+  }
+
   function renderStatus() {
     const state = lastStatus && lastStatus.state ? lastStatus.state : 'unknown';
     const active = Boolean(lastStatus && lastStatus.active);
     const pill = $('statusPill');
     pill.dataset.tone = STATE_TONES[state] || 'idle';
     setText('stateText', STATE_LABELS[state] || state);
+    setText('statusCopy', STATE_COPY[state] || STATE_COPY.unknown);
+    setText('heroTitle', active ? 'AllPlay 正在运行' : 'AllPlay');
 
     setText('appVersion', lastStatus && lastStatus.version ? 'v' + lastStatus.version : '—');
+    setText('versionChip', lastStatus && lastStatus.version ? 'v' + lastStatus.version : 'v—');
     setText('deployState', lastStatus && lastStatus.deployed ? '已解包' : '未解包');
     setText('svcState', lastStatus && lastStatus.service_running ? 'runit 运行中' : 'runit 未运行');
     setText('desiredChip', DESIRED_LABELS[lastStatus && lastStatus.desired] || '等待首次启动');
@@ -130,7 +149,12 @@
     const radio = (lastStatus && lastStatus.radio) || {};
     setText('btState', radioLabel(radio.bluetooth));
     setText('hotspotState', radioLabel(radio.hotspot));
+    setText('otaState', radioLabel(radio.va_block));
+    setText('simState', radioLabel(radio.sim_share));
     setText('radioChip', '蓝牙 ' + radioLabel(radio.bluetooth) + ' · 热点 ' + radioLabel(radio.hotspot));
+    $('mfiWarning').hidden = !(active && radio.mfi_missing === true);
+
+    for (const name of Object.keys(RADIO_NAMES)) renderSwitch(name);
 
     const message = lastConnectionError || (lastStatus && lastStatus.last_error) || '';
     const banner = $('errorBanner');
@@ -149,12 +173,16 @@
     const noBridge = !bridgeAvailable;
     const locked = noBridge || pendingAction || !lastStatus;
     const cleanable = !['cleanup_pending'].includes(state);
+    const busy = ['starting', 'stopping'].includes(state);
 
-    $('startBtn').disabled = locked || !cleanable || ['running', 'starting', 'stopping'].includes(state);
-    $('restartBtn').disabled = locked || !cleanable || !active;
-    $('stopBtn').disabled = locked || !cleanable || ['stopped'].includes(state);
-    for (const button of document.querySelectorAll('[data-radio]')) {
-      button.disabled = locked || !active;
+    $('startBtn').disabled = locked || !cleanable || active || busy;
+    $('startBtn').textContent = state === 'error' ? '重新启动 AllPlay' : '启动 AllPlay';
+    $('restartBtn').disabled = locked || !cleanable || !active || busy;
+    $('stopBtn').disabled = locked || !cleanable || busy || ['stopped'].includes(state);
+    for (const button of document.querySelectorAll('[data-radio-toggle]')) {
+      const name = button.dataset.radioToggle;
+      const value = radioState(name);
+      button.disabled = locked || !active || busy || value === 'pending' || value === 'unknown';
     }
     $('logsRefreshBtn').disabled = noBridge;
     $('logSelect').disabled = noBridge;
@@ -231,37 +259,25 @@
   }
 
   async function onStart() {
-    const ok = await askConfirm(
-      '启动 AllPlay',
-      '建议在车辆 Ready + P 挡下启动。启动会调用上游 restart_media.sh，注册 runit 服务并重启 QtCar 界面；rootd 默认还会启用 OTA 任务拦截。',
-      '确认启动'
-    );
-    if (ok) await performAction('start', '已发送启动请求，正在后台准备 AllPlay');
+    await performAction('start', '已发送启动请求，正在准备 AllPlay');
   }
 
   async function onRestart() {
-    const ok = await askConfirm(
-      '重启 AllPlay',
-      '建议在车辆 Ready + P 挡下重启。重启会停止并重新启动 AllPlay、重启 QtCar 界面；无线 CarPlay 连接会短暂中断。',
-      '确认重启'
-    );
-    if (ok) await performAction('restart', '已发送重启请求');
+    await performAction('restart', '已发送重启请求');
   }
 
   async function onStop() {
-    const ok = await askConfirm(
-      '停止 AllPlay',
-      '建议在车辆 Ready + P 挡下操作。停止会关闭 AllPlay 的蓝牙广播、热点与媒体进程，并请求恢复 AllPlay 默认的 OTA 任务拦截（可能重启 odin-engine）；部署文件会保留，随时可以再次启动。',
-      '确认停止'
-    );
-    if (ok) await performAction('stop', '已发送停止请求');
+    await performAction('stop', '已发送停止请求');
   }
 
-  async function onRadio(button) {
-    const name = button.dataset.radio;
-    const value = button.dataset.value;
-    const label = name === 'bluetooth' ? '蓝牙广播' : 'Wi‑Fi 热点';
-    await performAction('radio ' + name + ' ' + value, '已请求 ' + label + (value === 'on' ? '开启' : '关闭'));
+  async function onRadioToggle(button) {
+    const name = button.dataset.radioToggle;
+    const meta = RADIO_NAMES[name];
+    if (!meta) return;
+    const current = radioState(name);
+    const target = current === 'on' ? 'off' : 'on';
+    await performAction('radio ' + meta.request + ' ' + target,
+      '已请求' + meta.label + (target === 'on' ? '开启' : '关闭'));
     window.setTimeout(refreshStatus, 1200);
   }
 
@@ -269,23 +285,18 @@
     $('startBtn').addEventListener('click', onStart);
     $('restartBtn').addEventListener('click', onRestart);
     $('stopBtn').addEventListener('click', onStop);
-    for (const button of document.querySelectorAll('[data-radio]')) {
-      button.addEventListener('click', () => onRadio(button));
+    for (const button of document.querySelectorAll('[data-radio-toggle]')) {
+      button.addEventListener('click', () => onRadioToggle(button));
     }
     $('logsRefreshBtn').addEventListener('click', refreshLogs);
     $('logSelect').addEventListener('change', refreshLogs);
-    $('confirmCancel').addEventListener('click', () => closeConfirm(false));
-    $('confirmOk').addEventListener('click', () => closeConfirm(true));
-    $('confirmModal').addEventListener('click', (event) => {
-      if (event.target === $('confirmModal')) closeConfirm(false);
-    });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !$('confirmModal').hidden) closeConfirm(false);
+    $('detailsPanel').addEventListener('toggle', () => {
+      if ($('detailsPanel').open) refreshLogs();
     });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && bridgeAvailable) {
         refreshStatus();
-        refreshLogs();
+        if ($('detailsPanel').open) refreshLogs();
       }
     });
   }
@@ -294,9 +305,9 @@
   renderButtons();
   if (bridgeAvailable) {
     refreshStatus();
-    refreshLogs();
     scheduleRefresh(3500);
   } else {
     setText('stateText', '等待 PlaidBox 桥接');
+    setText('statusCopy', '未检测到 PlaidBox 桥接，请从 PlaidBox 内打开此页面。');
   }
 })();

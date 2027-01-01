@@ -1,13 +1,13 @@
 # AllPlay 应用包
 
 - app_id：`tesla-plaidbox.allplay`
-- 版本：`1.0.2`
+- 版本：`1.0.3`
 - 权限：L4（`host.root_exec`、`host.companion_service` 等）
 - 目标：Tesla INFOZ AMD `2026.26.300`–`2026.26.300.12`、PlaidBox 2.9.9
 
 ## 包内容
 
-- `http/`：控制页。显示状态/PID/部署信息，提供启动、重启、停止、蓝牙/热点请求和日志查看。
+- `http/`：控制页。采用接近原版 AllPlay 的简洁布局：顶部状态卡与一键启动，开关式的 CarPlay 蓝牙、Wi‑Fi 热点、屏蔽 OTA 更新、共享 SIM 流量，首次配对步骤；运行详情、PID 与日志折叠在“运行详情与日志”中。启动/重启/停止与开关操作直接执行，无确认弹窗。
 - `backend/helper.sh`：PlaidBox helper 入口，同时支持 PlaidBox 的直接位置参数和 bridge 的单字符串 `helper_args`。
 - `backend/allplayctl.sh`：状态机、部署校验、异步 worker、日志读取、卸载清理。
 - `service/run`：L4 伴生服务；安装后只执行首次启动门控并保持心跳，不直接启动 AllPlay。
@@ -23,7 +23,7 @@
 - **PlaidBox 停用/升级**：`helper.sh on-stop` 调度一次性停止，不写用户停止标记；升级时新的 `service/run` 启动会等待该停止完成。
 - **卸载**：`helper.sh on-uninstall` 立即返回，由复制到 `/run/allplay-manager/` 的清理 worker 停掉 AllPlay、恢复 runit 链接、卸载 AllPlay 的 QtCar 覆盖挂载并删除 `/tmp/allplay-tesla`、`/run/allplay-tesla`、相关 `/run/allplay*` 运行时和本应用数据。停止失败时不执行破坏性删除。
 - **使用提醒**：控制页建议在车辆 Ready + P 挡下操作，但不再因此阻止启动/重启/停止；上游蓝牙切换仍要求 Ready + P 挡。
-- **蓝牙/热点**：只通过 `allplay-rootd --request ... on|off` 发请求，不直接写 DataValue。需要 AllPlay 正在运行；蓝牙切换需要车辆 Ready + P 挡。
+- **蓝牙/热点/高级开关**：只通过 `allplay-rootd --request ... on|off` 发请求（`bluetooth`、`hotspot`、`va-block`、`sim-share`），不直接写 DataValue。需要 AllPlay 正在运行；蓝牙切换需要车辆 Ready + P 挡。状态从 `/run/allplay-rootd.state` 读取。
 
 所有代码只写 `/tmp/allplay-tesla`、`/run/*`、PlaidBox 应用目录，以及 root 自有的管理器状态目录 `/opt/games/usr/appstore/var/tesla-plaidbox.allplay`；不占用 Chromium 的 `/opt/games/var/WebApp.<app_id>` profile 目录，也不替换只读 rootfs 文件。
 

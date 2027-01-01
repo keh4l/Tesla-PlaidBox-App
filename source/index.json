@@ -5,11 +5,66 @@
     "name": "Tesla PlaidBox Apps",
     "maintainer": "keh4l",
     "homepage": "https://keh4l.github.io/Tesla-PlaidBox-App",
-    "updated_at": "2027-01-01T15:44:25Z",
+    "updated_at": "2027-01-01T16:01:14Z",
     "pubkey_ecdsa_p256_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2N1SglZFbvAzzsOeEDhiuiWtpdL\n+L18uIQCwn8lRlXUVoLAtKdzja7Up8AzS9ch0ewgA4MiG/weNiE4nZ7JEA==\n-----END PUBLIC KEY-----\n",
     "pubkey_sha256": "00557ac77dd0191e7ac5322c4db3dd672e2470445e2a2e1de4038c2d3a836b1e"
   },
   "packages": [
+    {
+      "app_id": "tesla-plaidbox.allplay",
+      "name": "AllPlay 无线 CarPlay",
+      "summary": "AllPlay 控制台：一键启动与开关式蓝牙/热点/高级功能控制，首次 L4 安装后等待用户手动启动，由 L4 伴生服务解包并运行 2026.26.300.12 构建，支持停止、重启、日志与卸载清理。",
+      "version": "1.0.3",
+      "type": "webapp",
+      "surfaces": [
+        "dock"
+      ],
+      "switch_meta": {},
+      "category": "tools",
+      "glyph": "AP",
+      "color": "linear-gradient(135deg,#0e7490,#0891b2)",
+      "icon_url": "https://keh4l.github.io/Tesla-PlaidBox-App/icons/tesla-plaidbox.allplay.png",
+      "package_url": "https://keh4l.github.io/Tesla-PlaidBox-App/pkgs/tesla-plaidbox.allplay-1.0.3.tpkg.tar.gz",
+      "sha256": "1043225d65da9e2439b28ef69f13299f113e93e7245685762eeea1ab1053edc1",
+      "size_bytes": 2072099,
+      "permission_level": "L4",
+      "permissions": [
+        "net.internet",
+        "vehicle.bridge_9010",
+        "vehicle.dv_read",
+        "fs.usb_media",
+        "fs.persistent_rw",
+        "host.root_exec",
+        "host.companion_service"
+      ],
+      "runtime": {
+        "allow_in_drive": false,
+        "network_mode": "internet",
+        "allowed_domains": [],
+        "cgroup_memory_mb": 512
+      },
+      "compatibility": {
+        "platforms": [
+          "infoz"
+        ],
+        "fw_min": "2026.26.300",
+        "fw_max": "2026.26.300.12",
+        "min_chromium": 0,
+        "vehicles": [
+          "3",
+          "y",
+          "s",
+          "x",
+          "ct"
+        ],
+        "orientations": [
+          "landscape"
+        ]
+      },
+      "changelog": "v1.0.3：重做控制页 UI/UX，改为接近原版 AllPlay 的一键启动与开关式控制：CarPlay 蓝牙、Wi‑Fi 热点、屏蔽 OTA 更新、共享 SIM 流量均可直接切换，移除操作确认弹窗，技术详情与日志折叠显示；启动/重启仍不受挡位/车速阻断。",
+      "launcher_title_ascii": "AllPlay",
+      "min_store_version": "2.9.0"
+    },
     {
       "app_id": "tesla-plaidbox.allplay",
       "name": "AllPlay 无线 CarPlay",

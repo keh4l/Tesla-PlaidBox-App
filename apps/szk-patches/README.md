@@ -1,7 +1,7 @@
-# SZK 补丁管理器（0.2.1）
+# SZK 补丁管理器（0.2.2）
 
 - app_id：`tesla-plaidbox.szk-patches`
-- 版本：`0.2.1`
+- 版本：`0.2.2`
 - 权限：L4
 - 运行方式：车机本地 root（`SZ_LOCAL=1`），不经过 Mac SSH/Tailscale
 
@@ -23,7 +23,7 @@
 - `mcu` 包含 `live`。`mcu` 应用前要求 `webcam_full` 未启用；`mcu` 回滚前要求 `webcam_full` 和 `noflash` 未启用。
 - `webcam_full` 回滚会按参考实现清理共享的 QtCarServer/GUI 副本，从而联动回滚 `mcu`/`live`；UI 在确认框中提示联动。该回滚前要求 `noflash` 未启用。
 - `noelon` 仍保留 `hermes-livestream`，手动恢复顺序排在最后。
-- 只适用于 `2026.26.300.12` AMD；其他构建状态为不可写。
+- 兼容 `2026.26.300`–`2026.26.300.12` 的 INFOZ AMD 包；写入仍由 `build_profile=amd30012` 保护，其他构建状态为不可写。
 
 ## 重启恢复与安全边界
 

@@ -9,7 +9,7 @@
     "dock"
   ],
   "switch_meta": {},
-  "version": "0.2.1",
+  "version": "0.2.2",
   "glyph": "SZK",
   "color": "linear-gradient(135deg,#b45309,#1e293b)",
   "permission_level": "L4",
@@ -32,7 +32,7 @@
     "platforms": [
       "infoz"
     ],
-    "fw_min": "2026.26.300.12",
+    "fw_min": "2026.26.300",
     "fw_max": "2026.26.300.12",
     "min_chromium": 0,
     "vehicles": [
@@ -47,5 +47,5 @@
     ]
   },
   "min_store_version": "2.9.0",
-  "changelog": "v0.2.1：为 apply/restore/revert 增加后端硬性 P 挡+零速门控（/usr/local/bin/lv，兼容引号输出，失败即拒绝）；on-uninstall 增加活动 job 保护，保留 DATA_DIR 并写入持久卸载标记，worker 到安全边界后退出且禁止新 job；管理器和引擎复制到 DATA_DIR，worker 不再依赖卸载后删除的应用目录；status 增加分模块耗时测量与超时预算信息。单管理器、自动恢复关闭、EAP/A 不自动恢复、卸载不自动回滚补丁的策略保持不变。"
+  "changelog": "v0.2.2：将兼容固件范围扩展为 2026.26.300 至 2026.26.300.12；继续使用 build_profile=amd30012 保护 SZK 写入；0.2.1 的 P 挡/零速硬门控、卸载竞争保护、DATA_DIR 引擎副本和启动清理策略保持不变。"
 }

@@ -5,11 +5,66 @@
     "name": "Tesla PlaidBox Apps",
     "maintainer": "keh4l",
     "homepage": "https://keh4l.github.io/Tesla-PlaidBox-App",
-    "updated_at": "2027-01-01T06:47:08Z",
+    "updated_at": "2027-01-01T15:09:07Z",
     "pubkey_ecdsa_p256_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2N1SglZFbvAzzsOeEDhiuiWtpdL\n+L18uIQCwn8lRlXUVoLAtKdzja7Up8AzS9ch0ewgA4MiG/weNiE4nZ7JEA==\n-----END PUBLIC KEY-----\n",
     "pubkey_sha256": "00557ac77dd0191e7ac5322c4db3dd672e2470445e2a2e1de4038c2d3a836b1e"
   },
   "packages": [
+    {
+      "app_id": "tesla-plaidbox.allplay",
+      "name": "AllPlay 无线 CarPlay",
+      "summary": "AllPlay 控制台：首次 L4 安装后等待用户确认 Ready + P 挡并手动启动，之后由 L4 伴生服务解包并运行 2026.26.300.12 构建，支持停止、重启、日志与卸载清理。",
+      "version": "1.0.1",
+      "type": "webapp",
+      "surfaces": [
+        "dock"
+      ],
+      "switch_meta": {},
+      "category": "tools",
+      "glyph": "AP",
+      "color": "linear-gradient(135deg,#0e7490,#0891b2)",
+      "icon_url": "https://keh4l.github.io/Tesla-PlaidBox-App/icons/tesla-plaidbox.allplay.png",
+      "package_url": "https://keh4l.github.io/Tesla-PlaidBox-App/pkgs/tesla-plaidbox.allplay-1.0.1.tpkg.tar.gz",
+      "sha256": "655fbeae01a192047044cd075b05cd5af3d9b8f65ee898a931c930003d02de2f",
+      "size_bytes": 2072626,
+      "permission_level": "L4",
+      "permissions": [
+        "net.internet",
+        "vehicle.bridge_9010",
+        "vehicle.dv_read",
+        "fs.usb_media",
+        "fs.persistent_rw",
+        "host.root_exec",
+        "host.companion_service"
+      ],
+      "runtime": {
+        "allow_in_drive": false,
+        "network_mode": "internet",
+        "allowed_domains": [],
+        "cgroup_memory_mb": 512
+      },
+      "compatibility": {
+        "platforms": [
+          "infoz"
+        ],
+        "fw_min": "2026.26.300",
+        "fw_max": "2026.26.300.12",
+        "min_chromium": 0,
+        "vehicles": [
+          "3",
+          "y",
+          "s",
+          "x",
+          "ct"
+        ],
+        "orientations": [
+          "landscape"
+        ]
+      },
+      "changelog": "v1.0.1：将兼容固件范围扩展为 2026.26.300 至 2026.26.300.12，以匹配车机实际 2026.26.300 分支；包内容与 1.0.0 相同。",
+      "launcher_title_ascii": "AllPlay",
+      "min_store_version": "2.9.0"
+    },
     {
       "app_id": "tesla-plaidbox.allplay",
       "name": "AllPlay 无线 CarPlay",
@@ -63,6 +118,61 @@
       },
       "changelog": "v1.0.0：首个 PlaidBox 应用包；内置 allplay-tesla 2026.26.300.12 部署包。首次安装等待用户手动启动，启动/重启核对 P 挡与零速；提供 Web 控制页、L4 启停/日志/无线请求接口与卸载清理。",
       "launcher_title_ascii": "AllPlay",
+      "min_store_version": "2.9.0"
+    },
+    {
+      "app_id": "tesla-plaidbox.szk-patches",
+      "name": "SZK 补丁管理器",
+      "summary": "SZK 功能管理器：打包本地 SZK 引擎与 Python 运行时，按功能 ID 查询真实状态、应用与回滚；写入强制 P 挡/零速门控；自动恢复关闭，卸载不自动回滚补丁。",
+      "version": "0.2.2",
+      "type": "webapp",
+      "surfaces": [
+        "dock"
+      ],
+      "switch_meta": {},
+      "category": "tools",
+      "glyph": "SZK",
+      "color": "linear-gradient(135deg,#b45309,#1e293b)",
+      "icon_url": "https://keh4l.github.io/Tesla-PlaidBox-App/icons/tesla-plaidbox.szk-patches.png",
+      "package_url": "https://keh4l.github.io/Tesla-PlaidBox-App/pkgs/tesla-plaidbox.szk-patches-0.2.2.tpkg.tar.gz",
+      "sha256": "78fd8bce74b8ea13134da585351b12e3f6534cbc2f95a410a809e5bb8cdab96d",
+      "size_bytes": 44743309,
+      "permission_level": "L4",
+      "permissions": [
+        "net.internet",
+        "vehicle.bridge_9010",
+        "vehicle.dv_read",
+        "fs.usb_media",
+        "fs.persistent_rw",
+        "host.root_exec",
+        "host.companion_service"
+      ],
+      "runtime": {
+        "allow_in_drive": false,
+        "network_mode": "internet",
+        "allowed_domains": [],
+        "cgroup_memory_mb": 512
+      },
+      "compatibility": {
+        "platforms": [
+          "infoz"
+        ],
+        "fw_min": "2026.26.300",
+        "fw_max": "2026.26.300.12",
+        "min_chromium": 0,
+        "vehicles": [
+          "3",
+          "y",
+          "s",
+          "x",
+          "ct"
+        ],
+        "orientations": [
+          "landscape"
+        ]
+      },
+      "changelog": "v0.2.2：将兼容固件范围扩展为 2026.26.300 至 2026.26.300.12；继续使用 build_profile=amd30012 保护 SZK 写入；0.2.1 的 P 挡/零速硬门控、卸载竞争保护、DATA_DIR 引擎副本和启动清理策略保持不变。",
+      "launcher_title_ascii": "SZK Patches",
       "min_store_version": "2.9.0"
     },
     {

@@ -81,7 +81,7 @@ allplay/
 - 重启后的恢复方式及 `/tmp` 清理后的重新解包。
 - AllPlay 与 PlaidBox AppArmor 的交互。
 
-## 4. SZK 车机补丁管理器（`szk-patches` 0.2.1）
+## 4. SZK 车机补丁管理器（`szk-patches` 0.2.2）
 
 ### 应用形态
 
@@ -126,7 +126,7 @@ PlaidBox 的 helper 调用有约 12 秒上限。`szkctl.sh` 首次解包运行�
 - 共享副本保护：`mcu` 与 `webcam_full` 存在依赖顺序；`mcu` 应用前要求 `webcam_full` 未启用；`mcu` 回滚前要求 `webcam_full` 与 `noflash` 未启用。
 - `webcam_full` 回滚使用参考实现的整体清理，会联动移除 `mcu`/`live`；回滚前要求 `noflash` 未启用，UI 和返回结果会明确显示联动范围。
 - `live` 在 `mcu` 启用时由 `mcu` 管理，不能独立开关。
-- 只支持 `2026.26.300.12` AMD；其他构建在状态中锁定写入与回滚。
+- 兼容 `2026.26.300`–`2026.26.300.12` 的 INFOZ AMD；SZK 写入仍由 `build_profile=amd30012` 锁定，该车实际库尺寸已确认匹配。
 
 ### 恢复策略
 

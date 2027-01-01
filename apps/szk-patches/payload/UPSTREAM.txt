@@ -1,4 +1,4 @@
-SZK runtime payload for tesla-plaidbox.szk-patches 0.2.1.
+SZK runtime payload for tesla-plaidbox.szk-patches 0.2.2.
 
 The build copies the read-only reference CPython runtime into the package as
 payload/szk-python.tar.gz and verifies the SHA-256 from payload-src.json.

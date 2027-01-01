@@ -5,13 +5,13 @@ PlaidBox 自定义软件源与原生功能封装：
 - **AllPlay（无线 CarPlay）**：以伴生服务形式安装、启动和卸载。
 - **SZK 车机补丁**：用一个管理器应用承载各功能开关；按组应用/回滚、记录状态并处理重启后的恢复。
 
-> 当前在线源：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`（GitHub Pages，ECDSA P-256 签名索引）。AllPlay 已完成本地实现与应用包构建；SZK 管理器 0.2.1 已发布，接入打包的本地 root 运行时、真实状态与逐项开关，并为写入增加 P 挡+零速硬门控及卸载 job 保护；在线索引保留 0.2.0/0.1.0 旧版本。车机安装、卸载和 SZK 操作尚未执行，需先完成只读预检并逐项确认。
+> 当前在线源：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`（GitHub Pages，ECDSA P-256 签名索引）。AllPlay 1.0.1 与 SZK 管理器 0.2.2 已在本地构建并签名（兼容范围 `2026.26.300`–`2026.26.300.12`），等待发布确认；线上仍为 AllPlay 1.0.0 / SZK 0.2.1。车机安装、卸载和 SZK 操作尚未执行，需先完成只读预检并逐项确认。
 >
 > **新会话请先读**：[`docs/status.md`](docs/status.md)（车辆/验证状态与交接）、[`reference/incident-2027-01-01.md`](reference/incident-2027-01-01.md)（SZK 故障记录）、[`docs/feature-catalog.md`](docs/feature-catalog.md)（功能 ID 与依赖）、[`reference/README.md`](reference/README.md)（参考资料索引）。
 
 ## 目标平台
 
-- Tesla INFOZ **2026.26.300.12 / AMD** 优先。
+- Tesla INFOZ **2026.26.300–2026.26.300.12 / AMD** 兼容范围。
 - PlaidBox 2.9.x，自定义源协议 `tesla-appstore-index/v2`。
 - 其他平台/构建需单独验证，不默认启用。
 
@@ -31,7 +31,7 @@ bash scripts/test-local.sh
 
 产物在 `dist/` 与 `source/pkgs/`，源索引为 `source/index.json`，默认使用 GitHub Pages 基址 `https://keh4l.github.io/Tesla-PlaidBox-App`。`source/pkgs/`、`source/icons/`、`index.json` 和 `index.json.sig` 作为发布产物提交；GitHub Actions 校验测试、文件哈希和签名后部署到 Pages。
 
-在线源安装、签名流程和 1.0.0 → 1.0.1 升级测试方案见 [docs/first-run-and-signing.md](docs/first-run-and-signing.md)。未签名源才会被商店默认降为 L1；当前签名源按包请求的 L4 安装。仓库已公开。
+在线源安装、签名流程和 1.0.0 → 1.0.1 升级测试方案见 [docs/first-run-and-signing.md](docs/first-run-and-signing.md)。本地 1.0.1/0.2.2 尚未发布。未签名源才会被商店默认降为 L1；当前签名源按包请求的 L4 安装。仓库已公开。
 
 SZK 功能范围包括（实车逐项验证后再按需启用）：`vent`、`otahide`、`fsd`、`drivemodes30012`、`theater30012`、`summon30012`、`sr`、`eap`、`mcu`、`webcam_full`、`noflash`、`noelon` 等。
 
@@ -52,4 +52,4 @@ docs/               架构、包格式和测试说明
 - PlaidBox 普通应用是 Chromium WebApp；AllPlay 和 SZK 的 native/root 操作需要 **L4 伴生服务 + backend/helper.sh**。
 - 软件源包格式：顶层目录名为 `<app_id>`，包含 `tpkg.json`、`webapp.json`、`config`、可选 `backend/helper.sh`、`service/run`/`service/stop` 和资源。
 - 源码中不放任何 SSH 私钥、车机私钥、令牌或带凭据的 URL。
-- SZK 补丁属于运行时 bind-mount，重启即失效；管理器保存启用集合，0.2.1 自动恢复关闭，手动确认仅恢复 B/C 区。所有 apply/restore/revert 由后端检查 P 挡+零速；卸载管理器不自动回滚，卸载前需逐项回滚。
+- SZK 补丁属于运行时 bind-mount，重启即失效；管理器保存启用集合，0.2.2 自动恢复关闭，手动确认仅恢复 B/C 区。所有 apply/restore/revert 由后端检查 P 挡+零速；卸载管理器不自动回滚，卸载前需逐项回滚。

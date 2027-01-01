@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SZK manager orchestration for tesla-plaidbox.szk-patches 0.2.1.
+"""SZK manager orchestration for tesla-plaidbox.szk-patches 0.2.2.
 
 The manager validates the feature catalog, turns raw module status into
 per-feature status, enforces dependency/order rules, and calls the packaged

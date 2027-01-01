@@ -1,4 +1,4 @@
-# SZK 功能清单（2026.26.300.12 AMD）
+# SZK 功能清单（2026.26.300–2026.26.300.12 AMD）
 
 从 `reference/szk/szk-mac/car_patch.py`、`tesla_groups.py`、`mcu_mod.py`、`sr_enhance.py`、`eap_mod.py` 整理。`theater` / `drivemodes` / `summon` 的 200.11 基础组在 300.12 上跳过，使用带 `30012` 的版本。
 
@@ -32,7 +32,7 @@
 {"groups":["vent","otahide","drivemodes30012","summon30012"],"eap":1,"live":1,"mcu":1,"webcam_full":1,"noflash":1}
 ```
 
-## 相关命令（0.2.1 管理器）
+## 相关命令（0.2.2 管理器）
 
 优先通过管理器控制页操作。helper 位于已安装应用的 `backend/helper.sh`，写操作会进入后台队列并由 UI 轮询真实状态：
 

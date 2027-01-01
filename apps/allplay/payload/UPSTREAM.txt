@@ -2,7 +2,9 @@ Upstream: XiaoMiku01/allplay-tesla
 Source commit: 37a2c252d840e28352871c3efb234a0bc4ae3c9b
 Build profile: Tesla infoZ AMD 2026.26.300.12
 Deploy archive: allplay-tesla-deploy.tar.gz
-Deploy archive SHA-256: ecaf7257e4447a1c0ec4100d11cf9dbb8c6450697e5537812063faf16d5d8c2c
+Deploy archive SHA-256: 472d54916b67b1d65f9612c3183e8c27f39da3edde75a387314bff5e89be893f
+
+Local patch: rootd_front_park_blocker() in src/rootd/rootd_front_guard.c returns NULL so Bluetooth handover is not gated on P gear/zero speed.
 
 The deploy archive comes from reference/allplay and is verified while building
 the PlaidBox package. Runtime state is created under /tmp/allplay-tesla and

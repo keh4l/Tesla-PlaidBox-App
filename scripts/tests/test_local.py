@@ -31,7 +31,7 @@ from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 APP_IDS = ("tesla-plaidbox.allplay", "tesla-plaidbox.szk-patches")
-ALLPLAY_PAYLOAD_SHA = "ecaf7257e4447a1c0ec4100d11cf9dbb8c6450697e5537812063faf16d5d8c2c"
+ALLPLAY_PAYLOAD_SHA = "472d54916b67b1d65f9612c3183e8c27f39da3edde75a387314bff5e89be893f"
 SZK_RUNTIME_SHA = "ef9f5f57239a37e2b2cb0d8b46224e0d42726a6cf052eb66031674138bc35388"
 SZK_CORE_FILES = (
     "mcu_mod.py", "car_patch.py", "tesla_groups.py", "eap_mod.py",
@@ -326,7 +326,7 @@ class PackageShapeTests(unittest.TestCase):
                 self.assertLessEqual(int.from_bytes(store_icon[16:20], "big"), 256)
                 self.assertLessEqual(int.from_bytes(store_icon[20:24], "big"), 256)
                 if app_id == "tesla-plaidbox.allplay":
-                    self.assertEqual(meta["version"], "1.0.5")
+                    self.assertEqual(meta["version"], "1.0.6")
                     payload = tf.extractfile(
                         f"{app_id}/payload/allplay-tesla-deploy.tar.gz"
                     ).read()

@@ -4,7 +4,8 @@
 
 ## 本地实现与最近状态（2027-01-01）
 
-- 2027-01-02 行车可用：两个应用的 `webapp.json` 改为 `allowInDrive: true`，`tpkg.json` 改为 `runtime.allow_in_drive: true`；D 挡行车期间 PlaidBox WebApp 不再被系统暂停或取消固定。AllPlay 1.0.5 / SZK 0.2.5。
+- 2027-01-02 蓝牙行车切换：重编上游 `allplay-rootd`，`rootd_front_park_blocker()` 不再要求 P 挡/零速，修复行车或 `lv` 返回 `<invalid>` 时蓝牙一直 pending（“切换中”）。AllPlay 1.0.6。
+- 2027-01-02 行车可用：两个应用的 `webapp.json` 改为 `allowInDrive: true`，`tpkg.json` 改为 `runtime.allow_in_drive: true`；D 挡行车期间 PlaidBox WebApp 不再被系统暂停或取消固定。AllPlay 1.0.6 / SZK 0.2.5。
 - 2027-01-02 图标修正：两个应用的 `icon.png` 由 1024×1024 改为车机启动器统一的 160×160（可见内容 82×82 居中，与已装应用一致）；`scripts/build_app.py` 增加图标尺寸校验。AllPlay 1.0.4 / SZK 0.2.4。
 - 2027-01-02 AllPlay 1.0.3：重做控制页 UI/UX，改为接近原版 AllPlay 的一键启动与开关式控制；新增“屏蔽 OTA 更新”（va-block）和“共享 SIM 流量”（sim-share）快捷开关，移除确认弹窗，详情/日志折叠。
 - 2027-01-01 后续变更：AllPlay 1.0.2 与 SZK 管理器 0.2.3 移除 P 挡/零速硬门控。AllPlay 启动/重启/自动启动不再读取 `lv`；SZK 的 `parking_gate` 保留为纯诊断（`diagnostic_only: true`），`lv` 返回 `<invalid>`、非 P 挡或非零速不再阻止 apply/revert/restore。自动恢复关闭、EAP/A 不自动恢复、不自动应用补丁、卸载不自动回滚等边界不变。

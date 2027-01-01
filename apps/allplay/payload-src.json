@@ -3,7 +3,7 @@
     {
       "src": "reference/allplay/allplay-tesla-deploy.tar.gz",
       "dest": "payload/allplay-tesla-deploy.tar.gz",
-      "sha256": "ecaf7257e4447a1c0ec4100d11cf9dbb8c6450697e5537812063faf16d5d8c2c"
+      "sha256": "472d54916b67b1d65f9612c3183e8c27f39da3edde75a387314bff5e89be893f"
     }
   ]
 }

@@ -1,7 +1,7 @@
 # AllPlay 应用包
 
 - app_id：`tesla-plaidbox.allplay`
-- 版本：`1.0.5`
+- 版本：`1.0.6`
 - 权限：L4（`host.root_exec`、`host.companion_service` 等）
 - 目标：Tesla INFOZ AMD `2026.26.300`–`2026.26.300.12`、PlaidBox 2.9.9
 

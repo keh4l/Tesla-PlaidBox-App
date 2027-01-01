@@ -66,9 +66,9 @@ allplay/
 ### 安装/启动
 
 - 包内携带已为 2026.26.300.12 构建的 `allplay-tesla-deploy.tar.gz`。
-- `service/run`：保持 L4 伴生服务心跳。首次 L4 安装时只做启动门控，写入“等待首次启动”状态，不自动部署或启动 AllPlay、不重启 QtCar、不启用 OTA 拦截。用户手动启动成功后记录 `user-started`；之后伴生服务启动时，只要未记录 `user-stopped` 就会自动启动（1.0.2 起不再检查挡位/车速）。
+- `service/run`：保持 L4 伴生服务心跳；安装/开机后 `__service-boot` 自动部署并启动原版 AllPlay（1.0.7 起不再等待手动首次启动），只要未记录 `user-stopped` 就会自动启动。
 - `backend/helper.sh`：实现 `on-stop`、`on-uninstall`、`status` 等。
-- WebApp 控制页：状态卡与一键启动/停止/重启；开关式 CarPlay 蓝牙、Wi‑Fi 热点、屏蔽 OTA 更新、共享 SIM 流量；首次配对步骤；运行详情与日志折叠显示。
+- 1.0.7 起包形态为无 Dock 的 L4 组件（`surfaces: ["service"]`），启动器里只显示原版 AllPlay 注入的原生应用；配对、蓝牙/热点/高级开关都在原版 AllPlay 设置页。`http/` 仅保留为诊断/状态页文件。
 
 ### 卸载
 

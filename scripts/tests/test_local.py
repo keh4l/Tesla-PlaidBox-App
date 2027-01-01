@@ -326,7 +326,7 @@ class PackageShapeTests(unittest.TestCase):
                 self.assertLessEqual(int.from_bytes(store_icon[16:20], "big"), 256)
                 self.assertLessEqual(int.from_bytes(store_icon[20:24], "big"), 256)
                 if app_id == "tesla-plaidbox.allplay":
-                    self.assertEqual(meta["version"], "1.0.6")
+                    self.assertEqual(meta["version"], "1.0.7")
                     payload = tf.extractfile(
                         f"{app_id}/payload/allplay-tesla-deploy.tar.gz"
                     ).read()
@@ -1614,20 +1614,18 @@ class AllPlayLifecycleTests(unittest.TestCase):
 
     def test_start_stop_restart_and_radio(self):
         initial = self.status()
-        self.assertEqual(initial["state"], "awaiting_user")
+        self.assertEqual(initial["state"], "stopped")
         self.assertFalse(initial["active"])
         self.assertFalse(initial["deployed"])
         self.assertFalse(initial["user_started"])
 
-        # First service boot after a fresh install must not start AllPlay.
+        # Fresh install/boot auto-starts AllPlay without a control page.
         result, data = self.helper("__service-boot")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(data["ok"])
-        self.assertFalse(data["accepted"])
-        self.assertEqual(data["code"], "awaiting_user_start")
-        time.sleep(0.5)
-        self.assertEqual(self.status()["state"], "awaiting_user")
-        self.assertFalse((self.root / "fake/restart.log").exists())
+        self.assertTrue(data["accepted"], data)
+        self.wait_state({"running"})
+        self.assertTrue(self.status()["active"])
 
         # An explicit start is no longer blocked by D gear / nonzero speed /
         # invalid lv output; these values are not read by the controller.

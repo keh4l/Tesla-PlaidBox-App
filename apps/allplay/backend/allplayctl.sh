@@ -136,7 +136,7 @@ state_field() {
 }
 
 state_write() {
-    local phase="$1" err="${2:-}" desired="awaiting_user" tmp wp=""
+    local phase="$1" err="${2:-}" desired="running" tmp wp=""
     if [ -e "$PAUSED_MARKER" ]; then
         desired="stopped"
     elif [ -e "$USER_STARTED_MARKER" ]; then
@@ -510,16 +510,7 @@ run_worker() {
     fi
     case "$op" in
         start) worker_start 0 1; rc=$? ;;
-        boot)
-            if [ -e "$USER_STARTED_MARKER" ]; then
-                worker_start 0 0
-                rc=$?
-            else
-                state_write awaiting_user ""
-                log_line "boot start skipped: waiting for the first explicit user start"
-                rc=0
-            fi
-            ;;
+        boot) worker_start 0 0; rc=$? ;;
         restart) worker_start 1 1; rc=$? ;;
         stop) worker_stop 0; rc=$? ;;
         stop-user) worker_stop 1; rc=$? ;;
@@ -583,7 +574,7 @@ radio_values() {
 }
 
 cmd_status() {
-    local active="false" sv_on="false" state="stopped" phase="" desired="awaiting_user"
+    local active="false" sv_on="false" state="stopped" phase="" desired="running"
         err="" worker="false" rootd=0 usb=0 rx=0 view=0 version="" user_started="false"
     runtime_ready && active="true"
     sv_running && sv_on="true"
@@ -622,8 +613,6 @@ cmd_status() {
     elif [ "$phase" = "starting" ]; then
         state="error"
         [ -z "$err" ] && err="启动任务已退出，请查看运行日志"
-    elif [ ! -e "$USER_STARTED_MARKER" ] && [ ! -e "$PAUSED_MARKER" ]; then
-        state="awaiting_user"
     else
         state="stopped"
     fi
@@ -692,11 +681,6 @@ cmd_request() {
             fi
             if runtime_ready; then
                 jq -n '{ok:true, accepted:true, code:"already_running", message:"AllPlay 已在运行"}'
-                return 0
-            fi
-            if [ ! -e "$USER_STARTED_MARKER" ]; then
-                state_write awaiting_user "" 2>/dev/null || true
-                jq -n '{ok:true, accepted:false, code:"awaiting_user_start", message:"首次安装不会自动启动 AllPlay；请在应用内点击启动。"}'
                 return 0
             fi
             spawn_worker boot || { json_error "无法启动后台任务" "spawn_failed"; return 1; }

@@ -1,0 +1,6 @@
+#!/bin/bash
+# PlaidBox calls backend/helper.sh on-stop/on-uninstall before this file.
+# The helper schedules the single asynchronous stop/cleanup worker, so this
+# hook deliberately does nothing to avoid racing a second stop during upgrades.
+set -u
+exit 0

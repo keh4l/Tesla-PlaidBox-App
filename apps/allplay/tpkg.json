@@ -1,0 +1,51 @@
+{
+  "app_id": "tesla-plaidbox.allplay",
+  "name": "AllPlay 无线 CarPlay",
+  "launcher_title_ascii": "AllPlay",
+  "summary": "AllPlay 控制台：首次 L4 安装后等待用户确认 Ready + P 挡并手动启动，之后由 L4 伴生服务解包并运行 2026.26.300.12 构建，支持停止、重启、日志与卸载清理。",
+  "category": "tools",
+  "type": "webapp",
+  "surfaces": [
+    "dock"
+  ],
+  "switch_meta": {},
+  "version": "1.0.0",
+  "glyph": "AP",
+  "color": "linear-gradient(135deg,#0e7490,#0891b2)",
+  "permission_level": "L4",
+  "permissions": [
+    "net.internet",
+    "vehicle.bridge_9010",
+    "vehicle.dv_read",
+    "fs.usb_media",
+    "fs.persistent_rw",
+    "host.root_exec",
+    "host.companion_service"
+  ],
+  "runtime": {
+    "allow_in_drive": false,
+    "network_mode": "internet",
+    "allowed_domains": [],
+    "cgroup_memory_mb": 512
+  },
+  "compatibility": {
+    "platforms": [
+      "infoz"
+    ],
+    "fw_min": "2026.26.300.12",
+    "fw_max": "2026.26.300.12",
+    "min_chromium": 0,
+    "vehicles": [
+      "3",
+      "y",
+      "s",
+      "x",
+      "ct"
+    ],
+    "orientations": [
+      "landscape"
+    ]
+  },
+  "min_store_version": "2.9.0",
+  "changelog": "v1.0.0：首个 PlaidBox 应用包；内置 allplay-tesla 2026.26.300.12 部署包。首次安装等待用户手动启动，启动/重启核对 P 挡与零速；提供 Web 控制页、L4 启停/日志/无线请求接口与卸载清理。"
+}

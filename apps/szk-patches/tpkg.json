@@ -1,0 +1,51 @@
+{
+  "app_id": "tesla-plaidbox.szk-patches",
+  "name": "SZK 补丁管理器（本地骨架）",
+  "launcher_title_ascii": "SZK Patches",
+  "summary": "SZK 功能管理的本地骨架：按功能 ID 展示开关、状态查询、应用与回滚接口。当前版本不执行任何车机补丁写入、回滚或开机恢复。",
+  "category": "tools",
+  "type": "webapp",
+  "surfaces": [
+    "dock"
+  ],
+  "switch_meta": {},
+  "version": "0.1.0",
+  "glyph": "SZK",
+  "color": "linear-gradient(135deg,#b45309,#1e293b)",
+  "permission_level": "L4",
+  "permissions": [
+    "net.internet",
+    "vehicle.bridge_9010",
+    "vehicle.dv_read",
+    "fs.usb_media",
+    "fs.persistent_rw",
+    "host.root_exec",
+    "host.companion_service"
+  ],
+  "runtime": {
+    "allow_in_drive": false,
+    "network_mode": "internet",
+    "allowed_domains": [],
+    "cgroup_memory_mb": 512
+  },
+  "compatibility": {
+    "platforms": [
+      "infoz"
+    ],
+    "fw_min": "2026.26.300.12",
+    "fw_max": "2026.26.300.12",
+    "min_chromium": 0,
+    "vehicles": [
+      "3",
+      "y",
+      "s",
+      "x",
+      "ct"
+    ],
+    "orientations": [
+      "landscape"
+    ]
+  },
+  "min_store_version": "2.9.0",
+  "changelog": "v0.1.0：本地骨架；功能清单按当前 noelon 保留 hermes-livestream 修正，并统一标记高风险项需重新验证；仅提供只读状态与禁用的应用/回滚接口预览。不包含 SZK 脚本、Python 运行时或自动恢复流程。"
+}

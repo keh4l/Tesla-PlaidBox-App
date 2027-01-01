@@ -1,0 +1,7 @@
+SZK runtime payload intentionally omitted from this local skeleton.
+
+The read-only reference material remains under reference/szk/. In particular,
+reference/szk/szk-mac/restore.py currently contains an EAP post-apply hold
+despite docs/status.md describing the validated order without that step.
+No SZK script, Python runtime, state file or automatic restore flow is bundled
+or invoked by this app version.

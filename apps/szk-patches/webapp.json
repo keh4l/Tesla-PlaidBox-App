@@ -1,0 +1,31 @@
+{
+  "tesla-plaidbox.szk-patches": {
+    "title": "SZK Patches",
+    "url": "http://127.0.0.1:49508/index.html",
+    "platforms": [
+      "infoz"
+    ],
+    "useBrowserDeepLink": false,
+    "allowedUrls": [
+      "^http[s]*://localhost(:[0-9]+)?/.*",
+      "^http[s]*://127\\.0\\.0\\.1(:[0-9]+)?/.*"
+    ],
+    "showLoading": false,
+    "iconImage": "./icon.png",
+    "buttonImage": "",
+    "showInLauncher": true,
+    "appIconIsVisibleExpression": "{true}",
+    "allowInDrive": false,
+    "canMaximizeAppWindow": true,
+    "showAppWindowTopBar": true,
+    "appWindowDefaultOpensToMaximized": true,
+    "appWindowDefaultOpensToWindowed": false,
+    "isBackgroundMainlyDark": true,
+    "appWindowBackgroundColorDefinition": "#14110f #14110f #14110f",
+    "verticalOffsetForTopAppWindowBar": 60,
+    "allowedWithBaseConnectivity": true,
+    "zoom": {
+      "default": 0.0
+    }
+  }
+}

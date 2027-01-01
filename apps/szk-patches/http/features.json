@@ -1,0 +1,174 @@
+{
+  "schema": "plaidbox-szk-feature-catalog/v1",
+  "catalog_version": 1,
+  "runtime_enabled": false,
+  "auto_restore_enabled": false,
+  "post_apply_hold_enabled": false,
+  "reason": "本地骨架版本：UI 与 helper 接口已就绪，但尚未接入任何 SZK 应用、回滚或开机恢复逻辑。",
+  "features": [
+    {
+      "id": "vent",
+      "title": "副驾出风关闭 / 欢迎动画",
+      "summary": "VehicleUtils 的 supportsVentShutoff 与 supportsVehicleIntro 判定。",
+      "region": "B",
+      "risk": "normal",
+      "requires_revalidation": false,
+      "preconditions": [],
+      "conflicts": [],
+      "notes": "",
+      "runtime_supported": false
+    },
+    {
+      "id": "otahide",
+      "title": "关闭 OTA / 屏蔽更新提示",
+      "summary": "屏蔽更新状态、弹窗与顶栏提示等 4 处逻辑。",
+      "region": "B",
+      "risk": "normal",
+      "requires_revalidation": false,
+      "preconditions": [],
+      "conflicts": [],
+      "notes": "关闭 OTA 提示不代表车辆停止下载更新。",
+      "runtime_supported": false
+    },
+    {
+      "id": "fsd",
+      "title": "FSD 控制权 / 全能力放开",
+      "summary": "GUI 与 VAPI 的 FSD 判定放开，共 12 个判定、24 处。",
+      "region": "B",
+      "risk": "high",
+      "requires_revalidation": true,
+      "preconditions": [],
+      "conflicts": [],
+      "notes": "涉及驾驶辅助行为，接入前必须单独评审与实车确认。",
+      "runtime_supported": false
+    },
+    {
+      "id": "drivemodes30012",
+      "title": "驾驶模式增强（300.12）",
+      "summary": "牵引力控制、加速模式、TLSSC、自动换挡、AP 限速与 USS 十区等 26 处。",
+      "region": "B",
+      "risk": "high",
+      "requires_revalidation": true,
+      "preconditions": [],
+      "conflicts": [],
+      "notes": "历史恢复脚本把 summon 的配置变化保护排在其前面；300.12 的实际依赖在接入运行时前需重新核对。",
+      "runtime_supported": false
+    },
+    {
+      "id": "theater30012",
+      "title": "剧场模式增强（300.12）",
+      "summary": "剧场、全档视频、挡内全屏与 Boombox 的 4 处适配；原来 9 处内部 Boombox 站点未逐点适配。",
+      "region": "B",
+      "risk": "normal",
+      "requires_revalidation": false,
+      "preconditions": [],
+      "conflicts": [],
+      "notes": "",
+      "runtime_supported": false
+    },
+    {
+      "id": "summon30012",
+      "title": "智能召唤距离（300.12）",
+      "summary": "Travel / Proximity 两处 float 距离改为 10000 m。",
+      "region": "B",
+      "risk": "high",
+      "requires_revalidation": true,
+      "preconditions": [],
+      "conflicts": [],
+      "notes": "涉及车辆移动相关功能，接入前必须单独评审与实车确认。",
+      "runtime_supported": false
+    },
+    {
+      "id": "sr",
+      "title": "SR 显示增强 + 路口鸟瞰",
+      "summary": "side 2：libApVizGodot 与 zip 改写。",
+      "region": "C",
+      "risk": "high",
+      "requires_revalidation": true,
+      "preconditions": [],
+      "conflicts": [],
+      "notes": "必须与具体固件构建匹配，接入前需重新确认库和资源哈希。",
+      "runtime_supported": false
+    },
+    {
+      "id": "eap",
+      "title": "EAP 无模块（300.12）",
+      "summary": "libQtCarUtils 的 restartProcess 保护、keepalive 与驾驶辅助状态增强。",
+      "region": "A 区前置",
+      "risk": "high",
+      "requires_revalidation": true,
+      "preconditions": [],
+      "conflicts": [],
+      "notes": "A 区摄像头能力依赖该保护。此骨架不包含任何 EAP 写入或后置保持步骤。",
+      "runtime_supported": false
+    },
+    {
+      "id": "mcu",
+      "title": "哨兵回放 / 远程摄像头（A 区）",
+      "summary": "QtCarServer / GUI 摄像头入口、hermes-livestream 与相关 DataValue。",
+      "region": "A",
+      "risk": "high",
+      "requires_revalidation": true,
+      "preconditions": [
+        "EAP Utils 保护或已验证的替代保护"
+      ],
+      "conflicts": [],
+      "notes": "包含 live 实时哨兵；A 区启用前必须重新确认保护链和恢复顺序。",
+      "runtime_supported": false
+    },
+    {
+      "id": "webcam_full",
+      "title": "摄像头能力全放开（A 区）",
+      "summary": "三个库的 10 个能力函数与 GUI 开关：实时、自拍、拍照、哨兵预览。",
+      "region": "A",
+      "risk": "high",
+      "requires_revalidation": true,
+      "preconditions": [
+        "EAP Utils 保护或基础 summon 保护"
+      ],
+      "conflicts": [],
+      "notes": "A 区启用前必须重新确认。",
+      "runtime_supported": false
+    },
+    {
+      "id": "noflash",
+      "title": "开摄像头不闪灯（A 区）",
+      "summary": "QtCarServer 的 WebcamCommandHandler::headlightTimerTick 入口短路。",
+      "region": "A",
+      "risk": "high",
+      "requires_revalidation": true,
+      "preconditions": [
+        "EAP Utils 保护或已验证的替代保护"
+      ],
+      "conflicts": [],
+      "notes": "A 区启用前必须重新确认。",
+      "runtime_supported": false
+    },
+    {
+      "id": "live",
+      "title": "实时哨兵（单独使用）",
+      "summary": "仅实时画面：hermes-livestream 与摄像头 DataValue。",
+      "region": "A",
+      "risk": "high",
+      "requires_revalidation": true,
+      "preconditions": [
+        "EAP Utils 保护或已验证的替代保护"
+      ],
+      "conflicts": [],
+      "notes": "mcu 已包含该功能；通常只在未选择 mcu 时单列。",
+      "runtime_supported": false
+    },
+    {
+      "id": "noelon",
+      "title": "禁用后台服务 / 封堵远程执行面",
+      "summary": "把 16 个后台服务桩化，并处理 odin 相关脚本；保留 hermes-livestream 供实时画面使用。",
+      "region": "B 区后置",
+      "risk": "high",
+      "requires_revalidation": true,
+      "preconditions": [],
+      "conflicts": [],
+      "notes": "当前 noelon 保留 hermes-livestream，与 mcu/live/webcam_full/noflash 不构成冲突；历史恢复流程仍把它排在 A 区之后。接入前必须重新确认。",
+      "runtime_supported": false
+    }
+  ]
+}

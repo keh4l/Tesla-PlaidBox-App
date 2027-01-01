@@ -1,0 +1,46 @@
+#!/bin/bash
+# Safe skeleton companion service: heartbeat only.
+# It must never read the vehicle state file, run restore.py, write DataValues,
+# remount libraries, or modify VAPI/autopilot values.
+set -u
+
+APP_ID="tesla-plaidbox.szk-patches"
+ROOT=""
+if [ -n "${SZK_TEST_ROOT:-}" ]; then
+    case "$SZK_TEST_ROOT" in
+        /tmp/*|/private/tmp/*|/var/folders/*|/private/var/folders/*) ROOT="$SZK_TEST_ROOT" ;;
+        *) exit 1 ;;
+    esac
+fi
+
+if [ -n "$ROOT" ]; then
+    HEARTBEAT_DIR="$ROOT/run/appstore/services/$APP_ID"
+else
+    HEARTBEAT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
+fi
+HEARTBEAT_FILE="$HEARTBEAT_DIR/heartbeat.json"
+CHILD=0
+
+write_heartbeat() {
+    mkdir -p "$HEARTBEAT_DIR" 2>/dev/null || return 0
+    local tmp="$HEARTBEAT_FILE.tmp.$$"
+    printf '{"app_id":"%s","mode":"skeleton","runtime_enabled":false,"updated_at":"%s"}\n' \
+        "$APP_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$tmp" 2>/dev/null || return 0
+    mv -f "$tmp" "$HEARTBEAT_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
+}
+
+cleanup() {
+    if [ "$CHILD" -gt 0 ]; then
+        kill "$CHILD" 2>/dev/null || true
+    fi
+    exit 0
+}
+trap cleanup TERM INT
+
+while :; do
+    write_heartbeat
+    sleep 10 &
+    CHILD=$!
+    wait "$CHILD" 2>/dev/null || true
+    CHILD=0
+done

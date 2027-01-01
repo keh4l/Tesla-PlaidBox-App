@@ -1,0 +1,9 @@
+Upstream: XiaoMiku01/allplay-tesla
+Source commit: 37a2c252d840e28352871c3efb234a0bc4ae3c9b
+Build profile: Tesla infoZ AMD 2026.26.300.12
+Deploy archive: allplay-tesla-deploy.tar.gz
+Deploy archive SHA-256: ecaf7257e4447a1c0ec4100d11cf9dbb8c6450697e5537812063faf16d5d8c2c
+
+The deploy archive comes from reference/allplay and is verified while building
+the PlaidBox package. Runtime state is created under /tmp/allplay-tesla and
+/run/allplay-tesla; no read-only rootfs file is replaced by this package.

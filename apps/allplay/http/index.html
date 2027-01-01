@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>AllPlay 控制台</title>
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-mark" src="./mark.png" alt="">
+        <div>
+          <div class="brand-title">AllPlay</div>
+          <div class="brand-sub">Wireless CarPlay · PlaidBox L4</div>
+        </div>
+      </div>
+      <div class="status-pill" id="statusPill" data-tone="unknown" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="stateText">连接控制服务…</span>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">COMPANION CONTROL</p>
+        <h1>让无线 CarPlay<br>只在你需要时运行。</h1>
+        <p class="lede">控制已安装的 AllPlay 伴生服务，查看运行实例与日志，并在需要时向蓝牙广播和 Wi‑Fi 热点发出开启请求。</p>
+      </div>
+      <dl class="hero-meta">
+        <div>
+          <dt>应用版本</dt>
+          <dd id="appVersion">—</dd>
+        </div>
+        <div>
+          <dt>部署状态</dt>
+          <dd id="deployState">—</dd>
+        </div>
+        <div>
+          <dt>伴生服务</dt>
+          <dd id="svcState">—</dd>
+        </div>
+      </dl>
+    </section>
+
+    <div class="banner banner-warn" id="bridgeBanner" hidden>
+      未检测到 PlaidBox 宿主机桥接。请在 PlaidBox 内打开；签名源会按包请求的 L4 安装，未签名调试源默认 L1，需要手动选择或调整为 L4，否则状态与控制接口不可用。
+    </div>
+    <div class="banner banner-park" id="parkBanner">
+      <b>挡位提醒：</b>启动、重启、停止前请确认车辆处于 Ready + P 挡。启动与重启会在后台核对 P 挡和车速，检查未通过时不会执行。
+    </div>
+    <div class="banner banner-info" id="firstRunBanner" hidden>
+      首次 L4 安装后 AllPlay 保持停止。请确认车辆 Ready + P 挡后，在本页点击“启动”。
+    </div>
+    <div class="banner banner-error" id="errorBanner" hidden></div>
+
+    <section class="grid">
+      <article class="panel control-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">SERVICE</p>
+            <h2>服务控制</h2>
+          </div>
+          <span class="chip" id="desiredChip">—</span>
+        </div>
+        <div class="button-row">
+          <button class="btn btn-primary" id="startBtn" type="button">启动</button>
+          <button class="btn" id="restartBtn" type="button">重启</button>
+          <button class="btn btn-danger" id="stopBtn" type="button">停止</button>
+        </div>
+        <p class="hint" id="actionHint">启动、重启、停止前请确认车辆 Ready 且处于 P 挡；启动与重启会在后台再次检查 P 挡和车速，未通过时不会执行。</p>
+        <div class="pid-grid" aria-label="AllPlay 运行实例">
+          <div><span>rootd</span><b id="pidRootd">—</b></div>
+          <div><span>USB</span><b id="pidUsb">—</b></div>
+          <div><span>receiver</span><b id="pidReceiver">—</b></div>
+          <div><span>view</span><b id="pidView">—</b></div>
+        </div>
+      </article>
+
+      <article class="panel radio-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">RADIO REQUESTS</p>
+            <h2>连接准备</h2>
+          </div>
+          <span class="chip" id="radioChip">蓝牙 — · 热点 —</span>
+        </div>
+        <p class="hint">先启动 AllPlay，再按需发出请求。蓝牙切换需要车机 Ready + P 挡；热点和蓝牙也可以在 AllPlay 设置页里控制。</p>
+        <div class="radio-row">
+          <div class="radio-name">
+            <span class="radio-icon">BT</span>
+            <div>
+              <b>蓝牙广播</b>
+              <small id="btState">未知</small>
+            </div>
+          </div>
+          <div class="mini-actions">
+            <button class="btn btn-small" type="button" data-radio="bluetooth" data-value="on">请求开启</button>
+            <button class="btn btn-small btn-quiet" type="button" data-radio="bluetooth" data-value="off">关闭</button>
+          </div>
+        </div>
+        <div class="radio-row">
+          <div class="radio-name">
+            <span class="radio-icon radio-icon-wifi">WiFi</span>
+            <div>
+              <b>Wi‑Fi 热点</b>
+              <small id="hotspotState">未知</small>
+            </div>
+          </div>
+          <div class="mini-actions">
+            <button class="btn btn-small" type="button" data-radio="hotspot" data-value="on">请求开启</button>
+            <button class="btn btn-small btn-quiet" type="button" data-radio="hotspot" data-value="off">关闭</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel setup-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">PAIRING</p>
+            <h2>首次配对</h2>
+          </div>
+          <span class="chip">iPhone</span>
+        </div>
+        <ol class="steps">
+          <li><span>01</span><p>车辆处于 <b>Ready + P 挡</b>，打开本页的蓝牙广播与 Wi‑Fi 热点，或到 AllPlay 设置中开启。</p></li>
+          <li><span>02</span><p>在车机底栏打开 <b>AllPlay</b>，进入设置页点击“配对新手机”。</p></li>
+          <li><span>03</span><p>让 iPhone 停留在“设置 → 蓝牙”页面，核对设备名和地址尾号后确认配对，并允许 CarPlay。</p></li>
+        </ol>
+        <p class="hint">配对数据位于车机临时目录。车机重启或卸载清理后可能需要重新配对。</p>
+      </article>
+    </section>
+
+    <section class="panel logs-panel">
+      <div class="panel-heading logs-heading">
+        <div>
+          <p class="eyebrow">DIAGNOSTICS</p>
+          <h2>运行日志</h2>
+        </div>
+        <div class="log-tools">
+          <label class="select-label" for="logSelect">日志源</label>
+          <select id="logSelect">
+            <option value="rootd">rootd</option>
+            <option value="media">media</option>
+            <option value="restart">restart</option>
+            <option value="usb">usb</option>
+            <option value="worker">worker</option>
+            <option value="manager">manager</option>
+            <option value="cleanup">cleanup</option>
+          </select>
+          <button class="btn btn-small" id="logsRefreshBtn" type="button">刷新日志</button>
+        </div>
+      </div>
+      <pre id="logOutput" class="log-output" tabindex="0">选择日志源后读取最近 80 行。</pre>
+    </section>
+
+    <footer class="footnote">
+      <span>上游构建：Tesla 2026.26.300.12 / AMD</span>
+      <span>卸载由 PlaidBox 触发；清理会停止 AllPlay 并移除运行时文件。QtCar 中已注入的启动项在下次 QtCar 或车机重启后彻底消失。</span>
+    </footer>
+  </main>
+
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+      <p class="eyebrow">CONFIRM</p>
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmText"></p>
+      <div class="modal-actions">
+        <button class="btn" id="confirmCancel" type="button">取消</button>
+        <button class="btn btn-primary" id="confirmOk" type="button">确认</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./appstore-bridge.js"></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>

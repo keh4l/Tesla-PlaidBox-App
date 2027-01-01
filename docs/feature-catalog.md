@@ -11,7 +11,7 @@
 | `theater30012` | 剧场、全档视频、挡内全屏、Boombox | 4 处；原 9 处内部 Boombox 站点未逐点适配 |
 | `summon30012` | 智能召唤距离 10000 m | Travel/Proximity 两处 float |
 | `sr`（side 2） | SR 显示增强 + 路口鸟瞰 | libApVizGodot + zip 改写；需要构建匹配 |
-| `noelon` | 禁用 16 个后台服务 + 封堵 odin 远程执行 | 会停掉 hermes/odin 部分能力；建议单独验证 |
+| `noelon` | 禁用 16 个后台服务 + 封堵 odin 远程执行 | 保留 `hermes-livestream`；与 `mcu`/`live`/`webcam_full`/`noflash` 不构成冲突，建议单独验证 |
 | `eap` | EAP 无模块（AMD 300.12） | 全局 `libQtCarUtils` restartProcess 补丁 + keepalive + `VAPI_autopilot=Enhanced`；A 区摄像头依赖它 |
 | `mcu`（含 `live`） | A 区远程摄像头/哨兵回放 + 实时哨兵 | QtCarServer/GUI 摄像头入口 + `hermes-livestream` + DV 开关 |
 | `webcam_full` | 摄像头能力全放开（实时/自拍/拍照/哨兵预览） | 三个库的 10 个能力函数 + GUI 开关；需 `eap`（或 base summon 保护） |

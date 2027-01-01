@@ -4,8 +4,121 @@
     "id": "tesla-plaidbox-app",
     "name": "Tesla PlaidBox Apps",
     "maintainer": "keh4l",
-    "homepage": "",
-    "updated_at": ""
+    "homepage": "https://keh4l.github.io/Tesla-PlaidBox-App",
+    "updated_at": "2027-01-01T05:19:45Z",
+    "pubkey_ecdsa_p256_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2N1SglZFbvAzzsOeEDhiuiWtpdL\n+L18uIQCwn8lRlXUVoLAtKdzja7Up8AzS9ch0ewgA4MiG/weNiE4nZ7JEA==\n-----END PUBLIC KEY-----\n",
+    "pubkey_sha256": "00557ac77dd0191e7ac5322c4db3dd672e2470445e2a2e1de4038c2d3a836b1e"
   },
-  "packages": []
+  "packages": [
+    {
+      "app_id": "tesla-plaidbox.allplay",
+      "name": "AllPlay 无线 CarPlay",
+      "summary": "AllPlay 控制台：首次 L4 安装后等待用户确认 Ready + P 挡并手动启动，之后由 L4 伴生服务解包并运行 2026.26.300.12 构建，支持停止、重启、日志与卸载清理。",
+      "version": "1.0.0",
+      "type": "webapp",
+      "surfaces": [
+        "dock"
+      ],
+      "switch_meta": {},
+      "category": "tools",
+      "glyph": "AP",
+      "color": "linear-gradient(135deg,#0e7490,#0891b2)",
+      "icon_url": "https://keh4l.github.io/Tesla-PlaidBox-App/icons/tesla-plaidbox.allplay.png",
+      "package_url": "https://keh4l.github.io/Tesla-PlaidBox-App/pkgs/tesla-plaidbox.allplay-1.0.0.tpkg.tar.gz",
+      "sha256": "397020025bf404288f45e2f2f54d2ee01b9b1d11e761aedac8c2ed73ed9412d7",
+      "size_bytes": 2028578,
+      "permission_level": "L4",
+      "permissions": [
+        "net.internet",
+        "vehicle.bridge_9010",
+        "vehicle.dv_read",
+        "fs.usb_media",
+        "fs.persistent_rw",
+        "host.root_exec",
+        "host.companion_service"
+      ],
+      "runtime": {
+        "allow_in_drive": false,
+        "network_mode": "internet",
+        "allowed_domains": [],
+        "cgroup_memory_mb": 512
+      },
+      "compatibility": {
+        "platforms": [
+          "infoz"
+        ],
+        "fw_min": "2026.26.300.12",
+        "fw_max": "2026.26.300.12",
+        "min_chromium": 0,
+        "vehicles": [
+          "3",
+          "y",
+          "s",
+          "x",
+          "ct"
+        ],
+        "orientations": [
+          "landscape"
+        ]
+      },
+      "changelog": "v1.0.0：首个 PlaidBox 应用包；内置 allplay-tesla 2026.26.300.12 部署包。首次安装等待用户手动启动，启动/重启核对 P 挡与零速；提供 Web 控制页、L4 启停/日志/无线请求接口与卸载清理。",
+      "launcher_title_ascii": "AllPlay",
+      "min_store_version": "2.9.0"
+    },
+    {
+      "app_id": "tesla-plaidbox.szk-patches",
+      "name": "SZK 补丁管理器（本地骨架）",
+      "summary": "SZK 功能管理的本地骨架：按功能 ID 展示开关、状态查询、应用与回滚接口。当前版本不执行任何车机补丁写入、回滚或开机恢复。",
+      "version": "0.1.0",
+      "type": "webapp",
+      "surfaces": [
+        "dock"
+      ],
+      "switch_meta": {},
+      "category": "tools",
+      "glyph": "SZK",
+      "color": "linear-gradient(135deg,#b45309,#1e293b)",
+      "icon_url": "https://keh4l.github.io/Tesla-PlaidBox-App/icons/tesla-plaidbox.szk-patches.png",
+      "package_url": "https://keh4l.github.io/Tesla-PlaidBox-App/pkgs/tesla-plaidbox.szk-patches-0.1.0.tpkg.tar.gz",
+      "sha256": "10fde56c40786cdffaf24e40cd0947f3115141df6c1eeb619dde6e472ad84c2a",
+      "size_bytes": 57890,
+      "permission_level": "L4",
+      "permissions": [
+        "net.internet",
+        "vehicle.bridge_9010",
+        "vehicle.dv_read",
+        "fs.usb_media",
+        "fs.persistent_rw",
+        "host.root_exec",
+        "host.companion_service"
+      ],
+      "runtime": {
+        "allow_in_drive": false,
+        "network_mode": "internet",
+        "allowed_domains": [],
+        "cgroup_memory_mb": 512
+      },
+      "compatibility": {
+        "platforms": [
+          "infoz"
+        ],
+        "fw_min": "2026.26.300.12",
+        "fw_max": "2026.26.300.12",
+        "min_chromium": 0,
+        "vehicles": [
+          "3",
+          "y",
+          "s",
+          "x",
+          "ct"
+        ],
+        "orientations": [
+          "landscape"
+        ]
+      },
+      "changelog": "v0.1.0：本地骨架；功能清单按当前 noelon 保留 hermes-livestream 修正，并统一标记高风险项需重新验证；仅提供只读状态与禁用的应用/回滚接口预览。不包含 SZK 脚本、Python 运行时或自动恢复流程。",
+      "launcher_title_ascii": "SZK Patches",
+      "min_store_version": "2.9.0"
+    }
+  ]
 }

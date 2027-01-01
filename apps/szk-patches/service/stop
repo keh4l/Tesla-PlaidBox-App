@@ -1,0 +1,5 @@
+#!/bin/bash
+# The skeleton service owns no patch state and performs no vehicle operations.
+# on-uninstall is handled by backend/helper.sh before PlaidBox removes the app.
+set -u
+exit 0

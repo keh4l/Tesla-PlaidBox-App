@@ -1,0 +1,59 @@
+#!/bin/bash
+# PlaidBox L4 companion service. The long-lived process is intentionally just
+# a supervisor/keeper; AllPlay itself is owned by its upstream runit service.
+set -u
+
+PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+
+APP_ID="tesla-plaidbox.allplay"
+APP_DIR="/opt/games/usr/appstore/webapps/$APP_ID"
+if [ -n "${ALLPLAY_TEST_ROOT:-}" ] && [ -n "${PLAIDBOX_APP_DIR:-}" ]; then
+    APP_DIR="$PLAIDBOX_APP_DIR"
+fi
+HELPER="$APP_DIR/backend/helper.sh"
+CHILD=0
+
+if [ -n "${ALLPLAY_TEST_ROOT:-}" ]; then
+    HEARTBEAT_DIR="${ALLPLAY_TEST_ROOT}/run/appstore/services/$APP_ID"
+else
+    HEARTBEAT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
+fi
+HEARTBEAT_FILE="$HEARTBEAT_DIR/heartbeat.json"
+
+write_heartbeat() {
+    mkdir -p "$HEARTBEAT_DIR" 2>/dev/null || return 0
+    local tmp="$HEARTBEAT_FILE.tmp.$$"
+    printf '{"app_id":"%s","mode":"companion","updated_at":"%s"}\n' \
+        "$APP_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$tmp" 2>/dev/null || return 0
+    mv -f "$tmp" "$HEARTBEAT_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
+}
+
+cleanup() {
+    if [ "$CHILD" -gt 0 ]; then
+        kill "$CHILD" 2>/dev/null || true
+    fi
+    exit 0
+}
+trap cleanup TERM INT
+
+write_heartbeat
+if [ -f "$HELPER" ]; then
+    # Let a just-stopped old service's cleanup worker take the control lock
+    # first. __service-boot waits for user-started on a fresh install (so the
+    # first L4 install never auto-starts AllPlay), honours user-stopped, and
+    # waits for an in-flight lifecycle stop before starting.
+    sleep 1 &
+    CHILD=$!
+    wait "$CHILD" 2>/dev/null || true
+    CHILD=0
+    /bin/bash "$HELPER" __service-boot </dev/null >/dev/null 2>&1 || true
+fi
+
+while :; do
+    write_heartbeat
+    sleep 10 &
+    CHILD=$!
+    wait "$CHILD" 2>/dev/null || true
+    CHILD=0
+done

@@ -70,12 +70,22 @@ def ignored(rel: Path) -> bool:
     return rel.suffix in IGNORED_SUFFIXES
 
 
-def validate_png(path: Path) -> None:
+def validate_png(path: Path, *, exact: tuple[int, int] | None = None, max_size: int | None = None) -> None:
     data = path.read_bytes()
-    if len(data) < 8 or data[:8] != b"\x89PNG\r\n\x1a\n":
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
         raise BuildError(f"not a PNG file: {path}")
     if len(data) > 262144:
         raise BuildError(f"icon exceeds PlaidBox 256 KiB limit: {path}")
+    width = int.from_bytes(data[16:20], "big")
+    height = int.from_bytes(data[20:24], "big")
+    if width <= 0 or height <= 0:
+        raise BuildError(f"invalid PNG dimensions: {path}")
+    if exact is not None and (width, height) != exact:
+        raise BuildError(
+            f"icon must be {exact[0]}x{exact[1]} to match the PlaidBox launcher: {path} is {width}x{height}"
+        )
+    if max_size is not None and (width > max_size or height > max_size):
+        raise BuildError(f"icon exceeds {max_size}x{max_size} limit: {path} is {width}x{height}")
 
 
 def copy_payloads(app_dir: Path, pkg_dir: Path) -> list[dict]:
@@ -151,8 +161,8 @@ def validate_app_tree(app_dir: Path) -> dict:
     for name in ("webapp.json", "icon.png", "store_icon.png"):
         if not (app_dir / name).is_file():
             raise BuildError(f"missing required package file: {name}")
-    validate_png(app_dir / "icon.png")
-    validate_png(app_dir / "store_icon.png")
+    validate_png(app_dir / "icon.png", exact=(160, 160))
+    validate_png(app_dir / "store_icon.png", max_size=256)
     load_json(app_dir / "webapp.json")
     return tpkg
 

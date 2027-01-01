@@ -1,7 +1,7 @@
-# SZK 补丁管理器（0.2.3）
+# SZK 补丁管理器（0.2.4）
 
 - app_id：`tesla-plaidbox.szk-patches`
-- 版本：`0.2.3`
+- 版本：`0.2.4`
 - 权限：L4
 - 运行方式：车机本地 root（`SZ_LOCAL=1`），不经过 Mac SSH/Tailscale
 

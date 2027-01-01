@@ -316,8 +316,14 @@ class PackageShapeTests(unittest.TestCase):
                 meta = json.load(tf.extractfile(f"{app_id}/tpkg.json"))
                 self.assertEqual(meta["app_id"], app_id)
                 self.assertEqual(meta["permission_level"], "L4")
+                icon = tf.extractfile(f"{app_id}/icon.png").read()
+                self.assertEqual(int.from_bytes(icon[16:20], "big"), 160)
+                self.assertEqual(int.from_bytes(icon[20:24], "big"), 160)
+                store_icon = tf.extractfile(f"{app_id}/store_icon.png").read()
+                self.assertLessEqual(int.from_bytes(store_icon[16:20], "big"), 256)
+                self.assertLessEqual(int.from_bytes(store_icon[20:24], "big"), 256)
                 if app_id == "tesla-plaidbox.allplay":
-                    self.assertEqual(meta["version"], "1.0.3")
+                    self.assertEqual(meta["version"], "1.0.4")
                     payload = tf.extractfile(
                         f"{app_id}/payload/allplay-tesla-deploy.tar.gz"
                     ).read()
@@ -325,7 +331,7 @@ class PackageShapeTests(unittest.TestCase):
                     expected_hash = tf.extractfile(f"{app_id}/payload.sha256").read().decode().strip()
                     self.assertEqual(expected_hash, ALLPLAY_PAYLOAD_SHA)
                 else:
-                    self.assertEqual(meta["version"], "0.2.3")
+                    self.assertEqual(meta["version"], "0.2.4")
                     for core in SZK_CORE_FILES:
                         self.assertIn(f"{app_id}/runtime/szk/{core}", names)
                     for required in (

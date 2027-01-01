@@ -5,11 +5,66 @@
     "name": "Tesla PlaidBox Apps",
     "maintainer": "keh4l",
     "homepage": "https://keh4l.github.io/Tesla-PlaidBox-App",
-    "updated_at": "2027-01-01T16:01:14Z",
+    "updated_at": "2027-01-01T16:06:03Z",
     "pubkey_ecdsa_p256_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo2N1SglZFbvAzzsOeEDhiuiWtpdL\n+L18uIQCwn8lRlXUVoLAtKdzja7Up8AzS9ch0ewgA4MiG/weNiE4nZ7JEA==\n-----END PUBLIC KEY-----\n",
     "pubkey_sha256": "00557ac77dd0191e7ac5322c4db3dd672e2470445e2a2e1de4038c2d3a836b1e"
   },
   "packages": [
+    {
+      "app_id": "tesla-plaidbox.allplay",
+      "name": "AllPlay 无线 CarPlay",
+      "summary": "AllPlay 控制台：一键启动与开关式蓝牙/热点/高级功能控制，首次 L4 安装后等待用户手动启动，由 L4 伴生服务解包并运行 2026.26.300.12 构建，支持停止、重启、日志与卸载清理。",
+      "version": "1.0.4",
+      "type": "webapp",
+      "surfaces": [
+        "dock"
+      ],
+      "switch_meta": {},
+      "category": "tools",
+      "glyph": "AP",
+      "color": "linear-gradient(135deg,#0e7490,#0891b2)",
+      "icon_url": "https://keh4l.github.io/Tesla-PlaidBox-App/icons/tesla-plaidbox.allplay.png",
+      "package_url": "https://keh4l.github.io/Tesla-PlaidBox-App/pkgs/tesla-plaidbox.allplay-1.0.4.tpkg.tar.gz",
+      "sha256": "d8347c3e96353e379308b58e7af5b3e23c1f6fd9b0de6b28b50779edde12d282",
+      "size_bytes": 2023606,
+      "permission_level": "L4",
+      "permissions": [
+        "net.internet",
+        "vehicle.bridge_9010",
+        "vehicle.dv_read",
+        "fs.usb_media",
+        "fs.persistent_rw",
+        "host.root_exec",
+        "host.companion_service"
+      ],
+      "runtime": {
+        "allow_in_drive": false,
+        "network_mode": "internet",
+        "allowed_domains": [],
+        "cgroup_memory_mb": 512
+      },
+      "compatibility": {
+        "platforms": [
+          "infoz"
+        ],
+        "fw_min": "2026.26.300",
+        "fw_max": "2026.26.300.12",
+        "min_chromium": 0,
+        "vehicles": [
+          "3",
+          "y",
+          "s",
+          "x",
+          "ct"
+        ],
+        "orientations": [
+          "landscape"
+        ]
+      },
+      "changelog": "v1.0.4：按车机启动器规范修正应用图标尺寸为 160×160（内容 82×82 居中，与其他 PlaidBox 应用一致）。 v1.0.3：重做控制页 UI/UX，改为接近原版 AllPlay 的一键启动与开关式控制：CarPlay 蓝牙、Wi‑Fi 热点、屏蔽 OTA 更新、共享 SIM 流量均可直接切换，移除操作确认弹窗，技术详情与日志折叠显示；启动/重启仍不受挡位/车速阻断。",
+      "launcher_title_ascii": "AllPlay",
+      "min_store_version": "2.9.0"
+    },
     {
       "app_id": "tesla-plaidbox.allplay",
       "name": "AllPlay 无线 CarPlay",
@@ -228,6 +283,61 @@
       },
       "changelog": "v1.0.0：首个 PlaidBox 应用包；内置 allplay-tesla 2026.26.300.12 部署包。首次安装等待用户手动启动，启动/重启核对 P 挡与零速；提供 Web 控制页、L4 启停/日志/无线请求接口与卸载清理。",
       "launcher_title_ascii": "AllPlay",
+      "min_store_version": "2.9.0"
+    },
+    {
+      "app_id": "tesla-plaidbox.szk-patches",
+      "name": "SZK 补丁管理器",
+      "summary": "SZK 功能管理器：打包本地 SZK 引擎与 Python 运行时，按功能 ID 查询真实状态、应用与回滚；挡位/车速仅作诊断、不再阻断操作；自动恢复关闭，卸载不自动回滚补丁。",
+      "version": "0.2.4",
+      "type": "webapp",
+      "surfaces": [
+        "dock"
+      ],
+      "switch_meta": {},
+      "category": "tools",
+      "glyph": "SZK",
+      "color": "linear-gradient(135deg,#b45309,#1e293b)",
+      "icon_url": "https://keh4l.github.io/Tesla-PlaidBox-App/icons/tesla-plaidbox.szk-patches.png",
+      "package_url": "https://keh4l.github.io/Tesla-PlaidBox-App/pkgs/tesla-plaidbox.szk-patches-0.2.4.tpkg.tar.gz",
+      "sha256": "449dc7cfa7529db8187877b943e80f61c0b4839e7e007ffe9f4242322de9b4ac",
+      "size_bytes": 44749270,
+      "permission_level": "L4",
+      "permissions": [
+        "net.internet",
+        "vehicle.bridge_9010",
+        "vehicle.dv_read",
+        "fs.usb_media",
+        "fs.persistent_rw",
+        "host.root_exec",
+        "host.companion_service"
+      ],
+      "runtime": {
+        "allow_in_drive": false,
+        "network_mode": "internet",
+        "allowed_domains": [],
+        "cgroup_memory_mb": 512
+      },
+      "compatibility": {
+        "platforms": [
+          "infoz"
+        ],
+        "fw_min": "2026.26.300",
+        "fw_max": "2026.26.300.12",
+        "min_chromium": 0,
+        "vehicles": [
+          "3",
+          "y",
+          "s",
+          "x",
+          "ct"
+        ],
+        "orientations": [
+          "landscape"
+        ]
+      },
+      "changelog": "v0.2.4：按车机启动器规范修正应用图标尺寸为 160×160（内容 82×82 居中，与其他 PlaidBox 应用一致）。 v0.2.3：移除 apply/revert/restore 的 P 挡/零速硬门控；parking_gate 保留为纯诊断信息，lv 返回 <invalid>、非 P 挡或非零速不再阻止操作；自动恢复关闭、EAP/A 区不自动恢复、不自动应用补丁、卸载不自动回滚等边界保持不变。",
+      "launcher_title_ascii": "SZK Patches",
       "min_store_version": "2.9.0"
     },
     {

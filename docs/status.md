@@ -16,9 +16,9 @@
 - 重装/升级启动清理：`service/run` 的 `__bootstrap` 在运行时与引擎副本就绪后调用 manager `__startup`，并在 queue lock 下检查 `uninstall.json`、`job.json` 和 worker PID。marker 为 `worker_exited` 且无活动 worker 时，删除 marker 与旧 job 状态（记录 `startup.json`）并允许新操作；marker 为 `active_job_preserved`、worker 仍活动或 marker 状态未知时保留 blocker 等 worker 退出。
 - SZK status 仍为同步实现；响应新增 `status_duration_ms`、`status_timing`（分模块毫秒、12s 预算、near/over 标志），并写入 `$DATA_DIR/status-timing.json`。尚未在车机实测 12s 桥接超时；实车测量后再决定是否改异步/cache，当前未凭猜测重构。
 - 卸载策略保持：卸载管理器不自动回滚已应用补丁，也不修改 `/home/tesla/.trs_state.json`；卸载前必须逐项回滚。没有加入自动回滚，也没有加入 EAP 后置保持。
-- SZK 0.2.1 包：44,743,486 B，SHA-256 `e8764475cebbd6394b2e1fe3f576cf2376c7f9960c9d376aadb6415d1e97ef6b`（本地构建；尚未发布）。
+- SZK 0.2.1 包：44,743,486 B，SHA-256 `e8764475cebbd6394b2e1fe3f576cf2376c7f9960c9d376aadb6415d1e97ef6b`（已发布；在线验签及包大小/哈希与索引一致）。
 - `features.json` 已按当前 noelon 行为修正：保留 `hermes-livestream`，`mcu`/`live`/`webcam_full`/`noflash` 不再标记 noelon 冲突；所有高风险项统一标记 `requires_revalidation: true`。
-- 在线发布已实际完成：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`、`index.json.sig`、包和图标均返回 HTTP 200；索引为 ECDSA P-256 签名，线上包 SHA-256 与索引一致。`.github/workflows/pages.yml` 运行测试、校验 URL/文件哈希/签名后部署 `source/`；`source/pkgs/`、`source/icons/`、索引与签名作为发布产物提交。当前仓库为公开仓库。本轮 0.2.1 只在本地构建/签名/verify，尚未 commit/push/发布；线上 SZK 仍为 0.2.0，等待用户确认。
+- 在线发布已实际完成：`https://keh4l.github.io/Tesla-PlaidBox-App/index.json`、`index.json.sig`、包和图标均返回 HTTP 200；索引为 ECDSA P-256 签名，线上包 SHA-256 与索引一致。`.github/workflows/pages.yml` 运行测试、校验 URL/文件哈希/签名后部署 `source/`；`source/pkgs/`、`source/icons/`、索引与签名作为发布产物提交。当前仓库为公开仓库。SZK 0.2.1 已通过 Pages workflow `53102887154` 发布并在线上验证；索引同时保留 0.2.0/0.1.0。
 - 索引已用仓库外保存的 ECDSA P-256 密钥签名，公钥指纹 `00557ac77dd0191e7ac5322c4db3dd672e2470445e2a2e1de4038c2d3a836b1e`；私钥不入库。签名源按包请求的 L4 安装，未签名调试源才默认 L1 且需要手动选 L4。
 - 在线源安装流程、签名说明与 1.0.0 → 1.0.1 在线升级测试方案见 `docs/first-run-and-signing.md`。
 - 本地测试 `bash scripts/test-local.sh` 通过（34 项）；覆盖包格式/Pages URL 索引/payload 哈希、ECDSA 签名与校验、AllPlay 生命周期和卸载清理、SZK helper/队列/依赖顺序/手动恢复、`lv` 引号解析与 P/非 P/零速/非零速硬门控、活动 job 卸载/无 job 清理/新 job 阻止/worker 安全边界、重装启动清理与活动/非活动 worker 分支、DATA_DIR 引擎副本在应用目录移除后加载、status 分模块耗时与 telemetry、无 SSH 检查和打包引擎本地执行。

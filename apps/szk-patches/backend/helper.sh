@@ -41,13 +41,13 @@ case "$ACTION" in
     switch-status|switch-toggle)
         /bin/bash "$CTL" "$ACTION" "${ARG2:-}"
         ;;
+    restore)
+        /bin/bash "$CTL" restore "${ARG2:-}"
+        ;;
     on-stop)
-        # No patch runtime is managed by this skeleton version.
         /bin/bash "$CTL" on-stop
         ;;
     on-uninstall)
-        # No feature can be enabled in this version, so there is nothing to
-        # roll back on the vehicle. Only the manager's own data is removed.
         /bin/bash "$CTL" on-uninstall
         ;;
     *)

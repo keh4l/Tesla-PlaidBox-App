@@ -1,10 +1,11 @@
 #!/bin/bash
-# Safe skeleton companion service: heartbeat only.
-# It must never read the vehicle state file, run restore.py, write DataValues,
-# remount libraries, or modify VAPI/autopilot values.
+# SZK companion service: heartbeat plus one-time runtime unpack warm-up.
+# Auto-restore is intentionally disabled in 0.2.0. It must not call restore.py,
+# write DataValues, remount libraries, or modify VAPI/autopilot values at boot.
 set -u
 
 APP_ID="tesla-plaidbox.szk-patches"
+APP_DIR="/opt/games/usr/appstore/webapps/$APP_ID"
 ROOT=""
 if [ -n "${SZK_TEST_ROOT:-}" ]; then
     case "$SZK_TEST_ROOT" in
@@ -13,6 +14,9 @@ if [ -n "${SZK_TEST_ROOT:-}" ]; then
     esac
 fi
 
+if [ -n "$ROOT" ] && [ -n "${PLAIDBOX_APP_DIR:-}" ]; then
+    APP_DIR="$PLAIDBOX_APP_DIR"
+fi
 if [ -n "$ROOT" ]; then
     HEARTBEAT_DIR="$ROOT/run/appstore/services/$APP_ID"
 else
@@ -24,7 +28,7 @@ CHILD=0
 write_heartbeat() {
     mkdir -p "$HEARTBEAT_DIR" 2>/dev/null || return 0
     local tmp="$HEARTBEAT_FILE.tmp.$$"
-    printf '{"app_id":"%s","mode":"skeleton","runtime_enabled":false,"updated_at":"%s"}\n' \
+    printf '{"app_id":"%s","mode":"local","runtime_enabled":true,"auto_restore_enabled":false,"post_apply_hold_enabled":false,"updated_at":"%s"}\n' \
         "$APP_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$tmp" 2>/dev/null || return 0
     mv -f "$tmp" "$HEARTBEAT_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
 }
@@ -36,6 +40,16 @@ cleanup() {
     exit 0
 }
 trap cleanup TERM INT
+
+# Warm the bundled Python runtime (disk extraction only; no patch actions).
+# This keeps the first UI status call under PlaidBox's 12s helper timeout.
+if [ -z "$ROOT" ] && [ -x "$APP_DIR/backend/szkctl.sh" ]; then
+    if command -v setsid >/dev/null 2>&1; then
+        setsid "$APP_DIR/backend/szkctl.sh" __bootstrap </dev/null >/dev/null 2>&1 &
+    else
+        nohup "$APP_DIR/backend/szkctl.sh" __bootstrap </dev/null >/dev/null 2>&1 &
+    fi
+fi
 
 while :; do
     write_heartbeat

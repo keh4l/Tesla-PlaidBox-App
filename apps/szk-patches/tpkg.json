@@ -1,15 +1,15 @@
 {
   "app_id": "tesla-plaidbox.szk-patches",
-  "name": "SZK 补丁管理器（本地骨架）",
+  "name": "SZK 补丁管理器",
   "launcher_title_ascii": "SZK Patches",
-  "summary": "SZK 功能管理的本地骨架：按功能 ID 展示开关、状态查询、应用与回滚接口。当前版本不执行任何车机补丁写入、回滚或开机恢复。",
+  "summary": "SZK 功能管理器：打包本地 SZK 引擎与 Python 运行时，按功能 ID 查询真实状态、应用与回滚；自动重启恢复关闭，EAP/A 区不自动恢复。",
   "category": "tools",
   "type": "webapp",
   "surfaces": [
     "dock"
   ],
   "switch_meta": {},
-  "version": "0.1.0",
+  "version": "0.2.0",
   "glyph": "SZK",
   "color": "linear-gradient(135deg,#b45309,#1e293b)",
   "permission_level": "L4",
@@ -47,5 +47,5 @@
     ]
   },
   "min_store_version": "2.9.0",
-  "changelog": "v0.1.0：本地骨架；功能清单按当前 noelon 保留 hermes-livestream 修正，并统一标记高风险项需重新验证；仅提供只读状态与禁用的应用/回滚接口预览。不包含 SZK 脚本、Python 运行时或自动恢复流程。"
+  "changelog": "v0.2.0：接入打包的 SZK 内核和 CPython 3.11 运行时，车机本地 root 执行（SZ_LOCAL=1）；按功能 ID 实际应用/回滚/查询状态；保留依赖与共享副本顺序保护；自动恢复关闭，手动确认仅恢复 B/C 区；移除旧流程的 EAP 后置保持和固定自启动钩子。SZK 功能仍需实车逐项验证。"
 }

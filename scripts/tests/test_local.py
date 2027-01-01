@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Local contract and lifecycle tests for the PlaidBox app packages.
 
-No vehicle, SSH, systemd/runit, or host runtime path is touched. The AllPlay
+No vehicle, SSH, systemd/runit, or host vehicle path is touched. The AllPlay
 lifecycle test uses a temporary root, a synthetic deploy archive, and fake
-sv/umount commands. The SZK test only exercises its local skeleton contract.
+sv/umount commands. SZK helper dispatch uses a test runner; SZK orchestration is
+tested with an in-memory fake backend, and only the harmless local-shell branch
+of the packaged engine is exercised.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import io
 import json
@@ -19,14 +22,24 @@ import sys
 import tarfile
 import tempfile
 import time
+import types
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest import mock
 from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 APP_IDS = ("tesla-plaidbox.allplay", "tesla-plaidbox.szk-patches")
 ALLPLAY_PAYLOAD_SHA = "ecaf7257e4447a1c0ec4100d11cf9dbb8c6450697e5537812063faf16d5d8c2c"
+SZK_RUNTIME_SHA = "ef9f5f57239a37e2b2cb0d8b46224e0d42726a6cf052eb66031674138bc35388"
+SZK_CORE_FILES = (
+    "mcu_mod.py", "car_patch.py", "tesla_groups.py", "eap_mod.py",
+    "sr_enhance.py", "lane_smooth_data.py", "trs_state.py", "restore.py",
+    "catalog.tsv",
+)
+sys.path.insert(0, str(ROOT / "apps/szk-patches/backend"))
+import szk_manager  # noqa: E402
 
 
 def run(cmd, *args, **kwargs):
@@ -310,9 +323,32 @@ class PackageShapeTests(unittest.TestCase):
                     expected_hash = tf.extractfile(f"{app_id}/payload.sha256").read().decode().strip()
                     self.assertEqual(expected_hash, ALLPLAY_PAYLOAD_SHA)
                 else:
+                    self.assertEqual(meta["version"], "0.2.0")
+                    for core in SZK_CORE_FILES:
+                        self.assertIn(f"{app_id}/runtime/szk/{core}", names)
+                    for required in (
+                        "backend/szk_manager.py", "backend/local_backend.py",
+                        "payload/szk-python.tar.gz", "payload.sha256",
+                    ):
+                        self.assertIn(f"{app_id}/{required}", names)
+                    payload = tf.extractfile(
+                        f"{app_id}/payload/szk-python.tar.gz"
+                    ).read()
+                    self.assertEqual(hashlib.sha256(payload).hexdigest(), SZK_RUNTIME_SHA)
+                    expected_hash = tf.extractfile(f"{app_id}/payload.sha256").read().decode().strip()
+                    self.assertEqual(expected_hash, SZK_RUNTIME_SHA)
                     self.assertFalse(any("reference/szk" in name for name in names))
-                    for forbidden in ("car_patch.py", "restore.py", "mcu_mod.py", "eap_mod.py", "szk-python"):
-                        self.assertFalse(any(forbidden in name for name in names), forbidden)
+                    for forbidden in ("sshkey.py", "auto_restore_watch.sh", "ssh_agent.sh"):
+                        self.assertFalse(any(name.endswith("/" + forbidden) for name in names), forbidden)
+                    mcu = tf.extractfile(f"{app_id}/runtime/szk/mcu_mod.py").read().decode()
+                    self.assertNotIn("import sshkey", mcu)
+                    self.assertNotIn("root@100.118.39.82", mcu)
+                    restore = tf.extractfile(f"{app_id}/runtime/szk/restore.py").read().decode()
+                    self.assertNotIn('run_step("EAP 最终保持"', restore)
+                    self.assertNotIn("eap_mod.reassert_vapi()", restore)
+                    self.assertIn("eap_mod.apply(do_autostart=False)", restore)
+                    eap = tf.extractfile(f"{app_id}/runtime/szk/eap_mod.py").read().decode()
+                    self.assertIn("def apply(do_autostart=False):", eap)
 
     def test_webapp_static_contract(self):
         for app in ("allplay", "szk-patches"):
@@ -329,13 +365,22 @@ class PackageShapeTests(unittest.TestCase):
                 self.assertIn("首次 L4 安装后 AllPlay 保持停止", html)
                 self.assertIn("等待首次启动", js)
                 self.assertGreaterEqual(js.count("Ready + P 挡"), 3)
+            else:
+                self.assertIn('id="restoreBtn"', html)
+                self.assertIn("LOCAL ROOT ENGINE", html)
+                self.assertIn("runtime_state", js)
+                self.assertNotIn("runtime_disabled", js)
+                self.assertNotIn("骨架", html)
         features = json.loads(
             (ROOT / "apps/szk-patches/http/features.json").read_text(encoding="utf-8")
         )
         self.assertEqual(features["schema"], "plaidbox-szk-feature-catalog/v1")
-        self.assertFalse(features["runtime_enabled"])
+        self.assertEqual(features["catalog_version"], 2)
+        self.assertTrue(features["runtime_enabled"])
+        self.assertEqual(features["runtime_mode"], "local")
         self.assertFalse(features["auto_restore_enabled"])
         self.assertFalse(features["post_apply_hold_enabled"])
+        self.assertTrue(features["manual_restore_requires_confirmation"])
         ids = [f["id"] for f in features["features"]]
         for required in (
             "vent", "otahide", "fsd", "drivemodes30012", "theater30012",
@@ -344,7 +389,13 @@ class PackageShapeTests(unittest.TestCase):
         ):
             self.assertIn(required, ids)
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertTrue(all(item["runtime_supported"] is False for item in features["features"]))
+        self.assertTrue(all(item["runtime_supported"] is True for item in features["features"]))
+        self.assertTrue(all(item.get("runtime_binding") for item in features["features"]))
+        for feature in features["features"]:
+            if feature["id"] in {"eap", "mcu", "live", "webcam_full", "noflash"}:
+                self.assertFalse(feature["manual_restore_safe"], feature["id"])
+            else:
+                self.assertTrue(feature["manual_restore_safe"], feature["id"])
         for feature in features["features"]:
             if feature["risk"] == "high":
                 self.assertTrue(feature["requires_revalidation"], feature["id"])
@@ -359,13 +410,40 @@ class PackageShapeTests(unittest.TestCase):
             self.assertEqual(feature["conflicts"], [], feature_id)
 
 
-class SkeletonTests(unittest.TestCase):
+class SzkHelperTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="plaidbox-szk-test-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="plaidbox-szk-helper-")
         self.root = Path(self.tmp.name)
+        self.log = self.root / "fake-runner.log"
+        self.runner = self.root / "fake_runner.py"
+        self.runner.write_text(
+            '''#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+log = Path(os.environ["SZK_FAKE_LOG"])
+with log.open("a", encoding="utf-8") as fh:
+    fh.write(json.dumps(args) + "\\n")
+action = args[0] if args else ""
+if action == "status":
+    print(json.dumps({"ok": True, "runtime_enabled": True,
+                      "auto_restore_enabled": False, "post_apply_hold_enabled": False,
+                      "vehicle_state_observed": True, "state_source": "vehicle_query",
+                      "feature_count": 0, "features": []}))
+elif action == "restore":
+    print(json.dumps({"ok": True, "action": "restore", "args": args[1:]}))
+else:
+    print(json.dumps({"ok": True, "action": action, "args": args[1:],
+                      "feature_id": args[1] if len(args) > 1 else ""}))
+''',
+            encoding="utf-8",
+        )
         self.env = os.environ.copy()
         self.env["SZK_TEST_ROOT"] = str(self.root)
         self.env["PLAIDBOX_APP_DIR"] = str(ROOT / "apps/szk-patches")
+        self.env["SZK_TEST_RUNNER"] = str(self.runner)
+        self.env["SZK_TEST_PYTHON"] = sys.executable
+        self.env["SZK_FAKE_LOG"] = str(self.log)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -383,54 +461,523 @@ class SkeletonTests(unittest.TestCase):
             raise AssertionError(f"helper did not return JSON: {result.stdout!r} {result.stderr!r}") from exc
         return result, data
 
-    def test_status_is_read_only_and_runtime_disabled(self):
+    def calls(self):
+        if not self.log.exists():
+            return []
+        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def test_helper_dispatches_live_runtime_and_bridge_string_args(self):
         result, data = self.helper("status")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(data["ok"])
-        self.assertFalse(data["runtime_enabled"])
-        self.assertFalse(data["auto_restore_enabled"])
-        self.assertFalse(data["post_apply_hold_enabled"])
-        self.assertFalse(data["vehicle_state_observed"])
-        self.assertEqual(data["state_source"], "catalog_stub")
-        self.assertEqual(data["feature_count"], len(data["features"]))
-        self.assertTrue(all(not feature["enabled"] for feature in data["features"]))
-        self.assertTrue(all(feature["runtime_state"] == "disabled" for feature in data["features"]))
-        self.assertEqual(list(self.root.iterdir()), [])
-
-    def test_apply_revert_switch_are_explicit_noops(self):
-        for action in ("apply", "revert", "subswitch-on", "subswitch-off", "subswitch-toggle"):
-            result, data = self.helper(action, "eap")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertFalse(data["ok"])
-            self.assertEqual(data["code"], "runtime_disabled")
-            self.assertEqual(data["feature_id"], "eap")
-            self.assertFalse(data.get("applied", False))
-            self.assertFalse(data.get("reverted", False))
-        # The bridge passes helper_args as a single whitespace-containing arg.
+        self.assertTrue(data["runtime_enabled"])
+        self.assertEqual(data["state_source"], "vehicle_query")
+        result, data = self.helper("apply", "vent")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(data["args"], ["vent"])
         result = run(
-            ["/bin/bash", str(ROOT / "apps/szk-patches/backend/helper.sh"), "apply eap"],
-            env=self.env,
-            text=True,
-            capture_output=True,
+            ["/bin/bash", str(ROOT / "apps/szk-patches/backend/helper.sh"), "subswitch-toggle eap"],
+            env=self.env, text=True, capture_output=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["code"], "runtime_disabled")
-        result, data = self.helper("apply", "not-a-feature")
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(data["code"], "unknown_feature")
-        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertEqual(json.loads(result.stdout)["args"], ["eap"])
+        result, data = self.helper("restore", "confirm")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(data["args"], ["confirm"])
+        self.assertEqual(
+            self.calls(),
+            [["status"], ["apply", "vent"], ["subswitch-toggle", "eap"], ["restore", "confirm"]],
+        )
 
-    def test_uninstall_never_touches_vehicle_state_sentinel(self):
+    def test_on_stop_is_noop_and_on_uninstall_preserves_szk_sentinel(self):
+        data_dir = self.root / "opt/games/usr/appstore/var/tesla-plaidbox.szk-patches"
+        data_dir.mkdir(parents=True)
+        (data_dir / "runtime").mkdir()
         sentinel = self.root / "home/tesla/.trs_state.json"
         sentinel.parent.mkdir(parents=True)
         sentinel.write_text('{"groups":["vent"]}\n', encoding="utf-8")
         before = sentinel.read_bytes()
+
+        result, data = self.helper("on-stop")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(data["ok"])
+
         result, data = self.helper("on-uninstall")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(data["ok"])
-        self.assertFalse(data["removed_runtime_state"])
+        self.assertTrue(data["patches_untouched"])
         self.assertEqual(sentinel.read_bytes(), before)
-        self.assertEqual(list(self.root.rglob("restore.py")), [])
+        self.assertFalse(data_dir.exists())
+        self.assertEqual(self.calls(), [])
+
+    def test_bootstrap_extracts_runtime_and_executes_bundled_python_stub(self):
+        app = self.root / "fake-app"
+        (app / "http").mkdir(parents=True)
+        (app / "backend").mkdir(parents=True)
+        (app / "runtime/szk").mkdir(parents=True)
+        (app / "payload").mkdir(parents=True)
+        (app / "http/features.json").write_text('{"features": []}\n', encoding="utf-8")
+        manager = app / "backend/szk_manager.py"
+        manager.write_text("# stub manager used only by this helper test\n", encoding="utf-8")
+        manager.chmod(0o755)
+        (app / "runtime/szk/mcu_mod.py").write_text("", encoding="utf-8")
+        dummy_python = b"#!/bin/sh\nprintf '%s' \"$*\" > \"$SZK_BOOT_LOG\"\nprintf '{\"ok\":true,\"runtime_enabled\":true,\"source\":\"dummy-runtime\"}\\n'\n"
+        archive = app / "payload/szk-python.tar.gz"
+        with tarfile.open(archive, "w:gz") as tf:
+            info = tarfile.TarInfo("python/bin/python3")
+            info.size = len(dummy_python)
+            info.mode = 0o755
+            tf.addfile(info, io.BytesIO(dummy_python))
+        (app / "payload.sha256").write_text(digest(archive) + "\n", encoding="utf-8")
+        env = self.env.copy()
+        env.pop("SZK_TEST_RUNNER", None)
+        env["SZK_TEST_ROOT"] = str(self.root)
+        env["PLAIDBOX_APP_DIR"] = str(app)
+        env["SZK_BOOT_LOG"] = str(self.root / "boot.log")
+        szkctl = str(ROOT / "apps/szk-patches/backend/szkctl.sh")
+        boot = run(["/bin/bash", szkctl, "__bootstrap"], env=env, text=True, capture_output=True)
+        self.assertEqual(boot.returncode, 0, boot.stderr)
+        self.assertTrue(json.loads(boot.stdout)["prepared"])
+        runtime_python = self.root / "opt/games/usr/appstore/var/tesla-plaidbox.szk-patches/runtime/python/bin/python3"
+        self.assertTrue(runtime_python.is_file() and os.access(runtime_python, os.X_OK))
+        again = run(["/bin/bash", szkctl, "__bootstrap"], env=env, text=True, capture_output=True)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        status = run(["/bin/bash", szkctl, "status"], env=env, text=True, capture_output=True)
+        self.assertEqual(status.returncode, 0, status.stderr)
+        data = json.loads(status.stdout)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["source"], "dummy-runtime")
+        boot_args = (self.root / "boot.log").read_text(encoding="utf-8")
+        self.assertTrue(boot_args.endswith("backend/szk_manager.py status"), boot_args)
+
+    def test_helper_rejects_unknown_action_without_vehicle_access(self):
+        result, data = self.helper("not-an-action")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(data["code"], "invalid_action")
+        self.assertEqual(self.calls(), [])
+
+
+class FakeSzkBackend:
+    """In-memory stand-in for the packaged car runtime; never touches a car."""
+
+    CAR_GROUPS = (
+        "vent", "otahide", "fsd", "drivemodes30012",
+        "theater30012", "summon30012", "noelon",
+    )
+
+    def __init__(self):
+        self.calls = []
+        self.data = {
+            "runtime_available": True,
+            "vehicle_state_observed": True,
+            "build_profile": "amd30012",
+            "build_supported": True,
+            "car_patch": {
+                "ok": True,
+                "groups": {
+                    gid: {"state": "off", "patches": 1, "total_patches": 1, "mounted": False}
+                    for gid in self.CAR_GROUPS
+                },
+            },
+            "mcu": {
+                "ok": True,
+                "flags": {
+                    "bind_mounted": False, "flag_file": False, "gui_guarded": False,
+                    "live_ready": False, "live_gated_off": False, "live_cam_dv": False,
+                    "webcam_full_ready": False, "noflash_ready": False,
+                },
+                "raw": {"vapim": ""},
+            },
+            "eap": {
+                "ok": True,
+                "flags": {
+                    "eap_dir": False, "eap_installed": False, "eap_running": False,
+                    "eap_disabled": True, "eap_hook": False, "eap_enhanced": False,
+                    "eap_summon": False, "eap_autopark": False, "eap_vapi_gaveup": False,
+                },
+            },
+            "sr": {
+                "ok": True,
+                "flags": {
+                    "md_lib": False, "md_zip": False, "lib_patched": False,
+                    "zip_patched": False, "build_supported": True,
+                },
+                "raw": {},
+            },
+            "recorded": {},
+            "eap_guard": False,
+            "errors": [],
+        }
+
+    def snapshot(self, group_ids):
+        return copy.deepcopy(self.data)
+
+    def _record(self, key, value=True):
+        rec = self.data["recorded"]
+        if value:
+            rec[key] = 1
+        else:
+            rec.pop(key, None)
+
+    def _record_group(self, gid, value=True):
+        rec = self.data["recorded"]
+        groups = list(rec.get("groups") or [])
+        if value and gid not in groups:
+            groups.append(gid)
+        if not value and gid in groups:
+            groups = [g for g in groups if g != gid]
+        rec["groups"] = groups
+
+    def apply_feature(self, kind, target=None, side=None):
+        self.calls.append(("apply", kind, target, side))
+        d = self.data
+        if kind in ("car_patch_group", "car_patch_noelon"):
+            gid = target or "noelon"
+            d["car_patch"]["groups"][gid]["state"] = "on"
+            d["car_patch"]["groups"][gid]["mounted"] = True
+            self._record_group(gid, True)
+        elif kind == "sr":
+            d["sr"]["flags"].update(md_lib=True, md_zip=True, lib_patched=True, zip_patched=True)
+            d["recorded"]["sr"] = int(side or 2)
+        elif kind == "eap":
+            d["eap_guard"] = True
+            d["eap"]["flags"].update(
+                eap_dir=True, eap_installed=True, eap_running=True, eap_disabled=False,
+                eap_enhanced=True, eap_summon=True, eap_autopark=True,
+                eap_vapi_gaveup=False,
+            )
+            self._record("eap", True)
+        elif kind == "mcu":
+            d["mcu"]["flags"].update(
+                bind_mounted=True, flag_file=True, gui_guarded=True,
+                live_ready=True, live_gated_off=True, live_cam_dv=True,
+            )
+            self._record("mcu", True)
+            self._record("live", True)
+        elif kind == "webcam_full":
+            d["mcu"]["flags"]["webcam_full_ready"] = True
+            d["mcu"]["raw"]["vapim"] = "yes"
+            self._record("webcam_full", True)
+        elif kind == "noflash":
+            d["mcu"]["flags"]["noflash_ready"] = True
+            self._record("noflash", True)
+        elif kind == "live":
+            d["mcu"]["flags"].update(live_gated_off=True, live_cam_dv=True)
+            self._record("live", True)
+        return {"ok": True, "msg": "fake apply", "steps": []}
+
+    def revert_feature(self, kind, target=None, side=None):
+        self.calls.append(("revert", kind, target, side))
+        d = self.data
+        if kind in ("car_patch_group", "car_patch_noelon"):
+            gid = target or "noelon"
+            d["car_patch"]["groups"][gid]["state"] = "off"
+            d["car_patch"]["groups"][gid]["mounted"] = False
+            self._record_group(gid, False)
+        elif kind == "sr":
+            d["sr"]["flags"].update(md_lib=False, md_zip=False, lib_patched=False, zip_patched=False)
+            d["recorded"].pop("sr", None)
+        elif kind == "eap":
+            d["eap_guard"] = False
+            d["eap"]["flags"].update(
+                eap_installed=False, eap_running=False, eap_disabled=True,
+                eap_enhanced=False, eap_summon=False, eap_autopark=False,
+            )
+            self._record("eap", False)
+        elif kind == "mcu":
+            d["mcu"]["flags"].update(
+                bind_mounted=False, flag_file=False, gui_guarded=False,
+                live_ready=False, live_gated_off=False, live_cam_dv=False,
+                noflash_ready=False,
+            )
+            self._record("mcu", False)
+            self._record("live", False)
+            self._record("noflash", False)
+        elif kind == "webcam_full":
+            d["mcu"]["flags"].update(
+                webcam_full_ready=False, bind_mounted=False, flag_file=False,
+                gui_guarded=False, live_ready=False, live_gated_off=False,
+                live_cam_dv=False, noflash_ready=False,
+            )
+            d["mcu"]["raw"]["vapim"] = ""
+            for key in ("webcam_full", "mcu", "live", "noflash"):
+                self._record(key, False)
+        elif kind == "noflash":
+            d["mcu"]["flags"]["noflash_ready"] = False
+            self._record("noflash", False)
+        elif kind == "live":
+            d["mcu"]["flags"].update(live_gated_off=False, live_cam_dv=False)
+            self._record("live", False)
+        return {"ok": True, "msg": "fake revert", "steps": []}
+
+
+class SzkManagerTests(unittest.TestCase):
+    def setUp(self):
+        self.backend = FakeSzkBackend()
+        self.manager = szk_manager.Manager(
+            ROOT / "apps/szk-patches/http/features.json", self.backend
+        )
+
+    def feature(self, result, fid):
+        return next(item for item in result["features"] if item["id"] == fid)
+
+    def test_status_reports_local_runtime_and_dependencies(self):
+        status = self.manager.status()
+        self.assertTrue(status["ok"])
+        self.assertTrue(status["runtime_enabled"])
+        self.assertEqual(status["runtime_mode"], "local")
+        self.assertFalse(status["auto_restore_enabled"])
+        self.assertFalse(status["post_apply_hold_enabled"])
+        self.assertTrue(status["vehicle_state_observed"])
+        self.assertEqual(status["state_source"], "vehicle_query")
+        self.assertEqual(status["build_profile"], "amd30012")
+        self.assertEqual(status["feature_count"], 13)
+        for item in status["features"]:
+            self.assertEqual(item["runtime_state"], "off", item["id"])
+            self.assertFalse(item["enabled"], item["id"])
+        self.assertTrue(self.feature(status, "eap")["can_apply"])
+        for fid in ("mcu", "live", "webcam_full", "noflash"):
+            item = self.feature(status, fid)
+            self.assertFalse(item["can_apply"], fid)
+            self.assertEqual(item["apply_block_code"], "eap_guard_required", fid)
+        for fid in ("vent", "otahide", "fsd", "drivemodes30012", "theater30012", "summon30012", "sr", "noelon"):
+            self.assertTrue(self.feature(status, fid)["can_apply"], fid)
+
+    def test_dependency_chain_and_revert_order(self):
+        self.assertFalse(self.manager.apply("mcu")["ok"])
+        self.assertEqual(self.backend.calls, [])
+        self.assertTrue(self.manager.apply("eap")["ok"])
+        status = self.manager.status()
+        self.assertTrue(self.feature(status, "eap")["enabled"])
+        self.assertTrue(status["eap_guard_present"])
+
+        self.assertTrue(self.manager.apply("mcu")["ok"])
+        status = self.manager.status()
+        self.assertTrue(self.feature(status, "mcu")["enabled"])
+        self.assertTrue(self.feature(status, "live")["enabled"])
+        self.assertEqual(self.feature(status, "live")["managed_by"], "mcu")
+        self.assertFalse(self.feature(status, "live")["can_apply"])
+        self.assertFalse(self.feature(status, "live")["can_revert"])
+
+        self.assertTrue(self.manager.apply("webcam_full")["ok"])
+        self.assertTrue(self.manager.apply("noflash")["ok"])
+        self.assertEqual(self.manager.revert("mcu")["code"], "webcam_full_present")
+        self.assertEqual(self.manager.revert("eap")["code"], "a_zone_present")
+        self.assertTrue(self.manager.revert("noflash")["ok"])
+        self.assertEqual(self.manager.revert("mcu")["code"], "webcam_full_present")
+        reverted = self.manager.revert("webcam_full")
+        self.assertTrue(reverted["ok"], reverted)
+        self.assertIn("mcu", reverted["cascade_effects"])
+        self.assertIn("live", reverted["cascade_effects"])
+        status = self.manager.status()
+        self.assertEqual(self.feature(status, "mcu")["runtime_state"], "off")
+        self.assertTrue(self.manager.revert("eap")["ok"])
+
+    def test_webcam_full_apply_blocks_mcu_and_live_standalone_blocks_mcu(self):
+        self.assertTrue(self.manager.apply("eap")["ok"])
+        self.assertTrue(self.manager.apply("webcam_full")["ok"])
+        blocked = self.manager.apply("mcu")
+        self.assertFalse(blocked["ok"])
+        self.assertEqual(blocked["code"], "webcam_full_present")
+        self.assertTrue(self.manager.revert("webcam_full")["ok"])
+
+        self.assertTrue(self.manager.apply("live")["ok"])
+        blocked = self.manager.apply("mcu")
+        self.assertFalse(blocked["ok"])
+        self.assertEqual(blocked["code"], "live_standalone_present")
+        self.assertTrue(self.manager.revert("live")["ok"])
+        self.assertTrue(self.manager.apply("mcu")["ok"])
+
+    def test_manual_restore_requires_confirmation_and_excludes_eap_a_zone(self):
+        self.backend.data["recorded"] = {
+            "groups": ["vent", "noelon"],
+            "sr": 2,
+            "eap": 1,
+            "mcu": 1,
+            "live": 1,
+            "webcam_full": 1,
+            "noflash": 1,
+        }
+        self.backend.calls.clear()
+        status = self.manager.status()
+        self.assertFalse(status["auto_restore_enabled"])
+        self.assertEqual(status["recovery"]["mode"], "manual_confirmed")
+        candidates = status["recovery"]["manual_restore_candidates"]
+        self.assertEqual(candidates, ["vent", "sr", "noelon"])
+        for fid in ("eap", "mcu", "live", "webcam_full", "noflash"):
+            self.assertIn(fid, status["recovery"]["excluded_from_manual_restore"])
+        no_confirm = self.manager.restore("")
+        self.assertFalse(no_confirm["ok"])
+        self.assertEqual(no_confirm["code"], "confirmation_required")
+        self.assertEqual(self.backend.calls, [])
+        restored = self.manager.restore("confirm")
+        self.assertTrue(restored["ok"], restored)
+        self.assertEqual(
+            [(kind, target) for _, kind, target, _ in self.backend.calls],
+            [("car_patch_group", "vent"), ("sr", None), ("car_patch_noelon", "noelon")],
+        )
+        for forbidden in ("eap", "mcu", "live", "webcam_full", "noflash"):
+            self.assertNotIn(forbidden, [target for _, _, target, _ in self.backend.calls if target])
+        self.assertIn("eap", restored["excluded"])
+        self.assertIn("mcu", restored["excluded"])
+
+    def test_toggle_and_unsupported_build(self):
+        toggled = self.manager.toggle("vent")
+        self.assertTrue(toggled["ok"])
+        status = self.manager.status()
+        self.assertEqual(self.feature(status, "vent")["runtime_state"], "on")
+        toggled = self.manager.toggle("vent")
+        self.assertTrue(toggled["ok"])
+        self.assertEqual(self.feature(self.manager.status(), "vent")["runtime_state"], "off")
+
+        self.backend.data["build_profile"] = "default"
+        self.backend.data["build_supported"] = False
+        status = self.manager.status()
+        self.assertFalse(status["build_supported"])
+        for fid in ("vent", "eap", "mcu", "sr"):
+            item = self.feature(status, fid)
+            self.assertFalse(item["can_apply"], fid)
+            self.assertFalse(item["can_revert"], fid)
+
+    def test_queue_start_accepts_then_rejects_busy_without_spawning(self):
+        with tempfile.TemporaryDirectory(prefix="plaidbox-szk-start-") as td:
+            old_data = os.environ.get("SZK_DATA_DIR")
+            old_catalog = os.environ.get("SZK_CATALOG")
+            os.environ["SZK_DATA_DIR"] = td
+            os.environ["SZK_CATALOG"] = str(ROOT / "apps/szk-patches/http/features.json")
+            try:
+                class _Proc:
+                    pid = os.getpid()
+                with mock.patch.object(szk_manager.subprocess, "Popen", return_value=_Proc()) as popen:
+                    first, code = szk_manager._start_job("apply", "vent")
+                    self.assertEqual(code, 0, first)
+                    self.assertTrue(first["accepted"])
+                    self.assertEqual(first["state"], "queued")
+                    self.assertEqual(popen.call_count, 1)
+                    second, code = szk_manager._start_job("revert", "vent")
+                    self.assertEqual(code, 1)
+                    self.assertEqual(second["code"], "busy")
+                    self.assertEqual(popen.call_count, 1)
+                    job = szk_manager._read_job()
+                    self.assertEqual(job["action"], "apply")
+                    self.assertEqual(job["state"], "queued")
+            finally:
+                if old_data is None:
+                    os.environ.pop("SZK_DATA_DIR", None)
+                else:
+                    os.environ["SZK_DATA_DIR"] = old_data
+                if old_catalog is None:
+                    os.environ.pop("SZK_CATALOG", None)
+                else:
+                    os.environ["SZK_CATALOG"] = old_catalog
+
+    def test_queue_worker_and_cached_status_while_busy(self):
+        with tempfile.TemporaryDirectory(prefix="plaidbox-szk-queue-") as td:
+            old_data = os.environ.get("SZK_DATA_DIR")
+            old_catalog = os.environ.get("SZK_CATALOG")
+            old_local_backend = sys.modules.get("local_backend")
+            os.environ["SZK_DATA_DIR"] = td
+            os.environ["SZK_CATALOG"] = str(ROOT / "apps/szk-patches/http/features.json")
+            fake_module = types.ModuleType("local_backend")
+            fake_module.LocalBackend = lambda: self.backend
+            sys.modules["local_backend"] = fake_module
+            try:
+                job_id = "test-job"
+                szk_manager._atomic_json(
+                    szk_manager._job_path(),
+                    {
+                        "id": job_id, "state": "queued", "action": "apply",
+                        "arg": "vent", "feature_id": "vent",
+                        "requested_at": szk_manager.now_iso(),
+                    },
+                )
+                self.assertEqual(szk_manager._run_worker(job_id), 0)
+                job = szk_manager._read_job()
+                self.assertEqual(job["state"], "succeeded", job)
+                self.assertEqual(job["action"], "apply")
+                self.assertTrue(job["result"]["ok"])
+
+                base = self.manager.status()
+                szk_manager._atomic_json(szk_manager._cache_path(), base)
+                szk_manager._atomic_json(
+                    szk_manager._job_path(),
+                    {
+                        "id": "running-job", "state": "running", "action": "apply",
+                        "feature_id": "vent", "requested_at": szk_manager.now_iso(),
+                        "worker_pid": os.getpid(),
+                    },
+                )
+                cached, code = szk_manager._cached_status(None)
+                self.assertEqual(code, 0)
+                self.assertTrue(cached["ok"])
+                self.assertTrue(cached["busy"])
+                self.assertTrue(cached["status_stale"])
+                self.assertEqual(cached["job"]["state"], "running")
+
+                bad, code = szk_manager._start_job("restore", "")
+                self.assertEqual(code, 2)
+                self.assertEqual(bad["code"], "confirmation_required")
+                bad, code = szk_manager._start_job("apply", "not-a-feature")
+                self.assertEqual(code, 2)
+                self.assertEqual(bad["code"], "unknown_feature")
+            finally:
+                sys.modules.pop("local_backend", None)
+                if old_local_backend is not None:
+                    sys.modules["local_backend"] = old_local_backend
+                if old_data is None:
+                    os.environ.pop("SZK_DATA_DIR", None)
+                else:
+                    os.environ["SZK_DATA_DIR"] = old_data
+                if old_catalog is None:
+                    os.environ.pop("SZK_CATALOG", None)
+                else:
+                    os.environ["SZK_CATALOG"] = old_catalog
+
+    def test_unknown_state_blocks_and_errors_are_visible(self):
+        self.backend.data["car_patch"] = {"ok": True, "groups": {
+            gid: {"state": "unknown"} for gid in FakeSzkBackend.CAR_GROUPS
+        }}
+        status = self.manager.status()
+        vent = self.feature(status, "vent")
+        self.assertEqual(vent["runtime_state"], "unknown")
+        self.assertFalse(vent["can_apply"])
+        self.assertEqual(vent["apply_block_code"], "state_unknown")
+        self.assertEqual(self.manager.apply("vent")["code"], "state_unknown")
+
+
+class SzkRuntimeSecurityTests(unittest.TestCase):
+    def test_packaged_runtime_is_local_only_and_restore_hold_is_removed(self):
+        runtime = ROOT / "apps/szk-patches/runtime/szk"
+        text = "\n".join(p.read_text(encoding="utf-8") for p in runtime.glob("*.py"))
+        for forbidden in ("root@100.118.39.82", "tailscale", "import sshkey", "ssh-keygen"):
+            self.assertNotIn(forbidden, text)
+        restore = (runtime / "restore.py").read_text(encoding="utf-8")
+        self.assertNotIn('run_step("EAP 最终保持"', restore)
+        self.assertNotIn("eap_mod.reassert_vapi()", restore)
+        self.assertIn("eap_mod.apply(do_autostart=False)", restore)
+        eap = (runtime / "eap_mod.py").read_text(encoding="utf-8")
+        self.assertIn("def apply(do_autostart=False):", eap)
+
+    def test_mcu_mod_executes_local_shell_and_refuses_without_sz_local(self):
+        runtime = ROOT / "apps/szk-patches/runtime/szk"
+        code = "import mcu_mod; print(repr(mcu_mod.ssh('printf LOCAL_OK', 5)))"
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(runtime)
+        env["SZ_LOCAL"] = "1"
+        ok = run([sys.executable, "-c", code], env=env, text=True, capture_output=True)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertIn("'LOCAL_OK'", ok.stdout)
+        env.pop("SZ_LOCAL", None)
+        refused = run([sys.executable, "-c", code], env=env, text=True, capture_output=True)
+        self.assertEqual(refused.returncode, 0, refused.stderr)
+        self.assertIn("SZ_LOCAL=1 is required", refused.stdout)
+        self.assertNotIn("'LOCAL_OK'", refused.stdout)
+        refused_local = run(
+            [sys.executable, "-c", "import mcu_mod; print(mcu_mod.pull_bin()['ok'])"],
+            env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(refused_local.returncode, 0, refused_local.stderr)
+        self.assertIn("False", refused_local.stdout)
 
 
 class AllPlayLifecycleTests(unittest.TestCase):

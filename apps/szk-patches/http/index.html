@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>SZK 补丁管理器 · 本地骨架</title>
+  <title>SZK 补丁管理器</title>
   <link rel="stylesheet" href="./app.css">
 </head>
 <body>
@@ -14,26 +14,28 @@
         <img class="brand-mark" src="./mark.png" alt="">
         <div>
           <div class="brand-title">SZK Patches</div>
-          <div class="brand-sub">PlaidBox L4 · Feature Manager Skeleton</div>
+          <div class="brand-sub">PlaidBox L4 · Local Root Runtime · v0.2.0</div>
         </div>
       </div>
-      <div class="skeleton-pill">
-        <span class="skeleton-dot" aria-hidden="true"></span>
-        本地骨架 · 运行时未接入
+      <div class="runtime-pill">
+        <span class="runtime-dot" aria-hidden="true"></span>
+        <span id="topRuntime">正在检查本地运行时</span>
       </div>
     </header>
 
     <section class="hero">
       <div>
-        <p class="eyebrow">FEATURE REGISTRY</p>
-        <h1>先看清楚，<br>再决定改哪一项。</h1>
-        <p class="lede">按功能 ID 统一呈现 SZK 清单、前置条件、冲突与高风险项。当前页面只验证 UI 和 helper 接口，不执行任何补丁写入、回滚或重启恢复。</p>
+        <p class="eyebrow">LOCAL ROOT ENGINE</p>
+        <h1>本地运行时，<br>逐项真实开关。</h1>
+        <p class="lede">SZK 引擎与 Python 运行时随应用安装，在车机本地 root 执行。每个功能 ID 对应实际应用、回滚和本机状态；自动重启恢复默认关闭，EAP/A 区不会自动恢复。</p>
       </div>
-      <div class="hero-grid" aria-label="骨架状态">
+      <div class="hero-grid" aria-label="运行时状态">
         <div><span>功能 ID</span><b id="featureCount">—</b></div>
-        <div><span>运行时</span><b>未接入</b></div>
-        <div><span>自动恢复</span><b>关闭</b></div>
-        <div><span>后置保持</span><b>关闭</b></div>
+        <div><span>本机构建</span><b id="buildProfile">检查中</b></div>
+        <div><span>运行时</span><b id="runtimeMode">本地 root</b></div>
+        <div><span>自动恢复</span><b id="autoRestoreState">关闭</b></div>
+        <div><span>后置保持</span><b id="postApplyState">关闭</b></div>
+        <div><span>EAP/A 保护</span><b id="eapGuardState">未知</b></div>
       </div>
     </section>
 
@@ -41,17 +43,18 @@
       未检测到 PlaidBox 宿主机桥接。请在 PlaidBox 内打开；签名源会按包请求的 L4 安装，未签名调试源默认 L1，需要手动选择或调整为 L4，否则 helper 接口不可用。
     </div>
     <div class="banner banner-info" id="runtimeBanner">
-      <b>安全状态：</b>本版本不读取或修改车机补丁、挂载、DataValue 或 SZK 状态文件。所有应用、回滚和开关调用都会返回 <code>runtime_disabled</code>。
+      <b>本地运行时：</b>正在读取车机状态；不会自动重放旧恢复流程。
     </div>
     <div class="banner banner-error" id="errorBanner" hidden></div>
 
     <section class="toolbar" aria-label="管理器工具">
       <div>
         <h2>功能清单</h2>
-        <p id="catalogMeta">正在读取本地清单…</p>
+        <p id="catalogMeta">正在读取本地功能清单…</p>
       </div>
       <div class="toolbar-actions">
-        <button class="btn" id="refreshBtn" type="button">刷新接口状态</button>
+        <button class="btn" id="restoreBtn" type="button" title="只手动恢复已记录的 B/C 区功能">恢复 B/C 区（需确认）</button>
+        <button class="btn" id="refreshBtn" type="button">刷新真实状态</button>
       </div>
     </section>
 
@@ -61,30 +64,31 @@
 
     <section class="grid lower-grid">
       <article class="panel">
-        <p class="eyebrow">BEFORE RUNTIME</p>
-        <h2>接入运行时前的检查</h2>
+        <p class="eyebrow">DEPENDENCIES &amp; RECOVERY</p>
+        <h2>依赖、顺序与恢复边界</h2>
         <ul class="check-list">
-          <li>先重新验证 <b>EAP、A 区与 noelon</b> 的依赖链、服务重启时序和回滚顺序。</li>
-          <li>不采用旧的完整自动恢复流程；任何后置保持步骤都要单独评审。</li>
-          <li>状态查询、应用和回滚必须逐项对应功能 ID，并在实车操作前取得明确确认。</li>
-          <li>卸载时的回滚行为、重启后的恢复行为和失败路径都需要先在测试环境验证。</li>
+          <li>每个功能按 ID 实际调用打包的 SZK 引擎；按钮启用条件来自本机状态和依赖保护。</li>
+          <li>自动恢复关闭。重启后仅能手动确认恢复记录的 <b>B/C 区</b>；<b>EAP 与 A 区（mcu/live/webcam_full/noflash）</b>需要逐项确认应用。</li>
+          <li><b>EAP</b> 提供 AMD 300.12 的 Utils 重启保护；A 区功能应用前要求该保护哈希匹配。EAP 变更前需先回滚 A 区。</li>
+          <li><b>mcu / webcam_full / noflash</b> 共用 QtCarServer/GUI 副本，按依赖顺序操作；回滚 webcam_full 会联动清理 mcu/live。</li>
+          <li>SZK 引擎使用车机本地 root 执行，不经过 Mac SSH/Tailscale；变更前请确认车辆 Ready + P 挡，卸载前先逐项回滚。</li>
         </ul>
       </article>
       <article class="panel">
         <div class="panel-heading">
           <div>
-            <p class="eyebrow">API PREVIEW</p>
+            <p class="eyebrow">API RESPONSE</p>
             <h2>最近一次响应</h2>
           </div>
           <span class="chip" id="apiState">尚未调用</span>
         </div>
-        <pre class="api-output" id="apiOutput" tabindex="0">点击“刷新接口状态”读取 helper 返回；也可以点击功能行里的应用、回滚或开关按钮查看禁用响应。</pre>
+        <pre class="api-output" id="apiOutput" tabindex="0">点击“刷新真实状态”读取车机返回；功能行里的开关、应用和回滚按钮会返回实际模块执行结果。</pre>
       </article>
     </section>
 
     <footer class="footnote">
-      <span>SZK 管理器的车机运行时尚未接入；此包不含 SZK 脚本、Python 运行时或自动恢复逻辑。</span>
-      <span>参考材料中的旧流程与本骨架隔离保存在 reference/，本应用不会调用。</span>
+      <span>SZK 0.2.0 · 本地 root 执行 · 自动恢复关闭。旧 Mac SSH/Tailscale 通道不随应用分发。</span>
+      <span>打包的 restore.py 已移除 EAP 后置保持步骤，且管理器不会自动调用它。高风险功能仍需实车逐项确认。</span>
     </footer>
   </main>
 

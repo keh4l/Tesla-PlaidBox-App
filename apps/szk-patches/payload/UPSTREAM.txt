@@ -1,7 +1,10 @@
-SZK runtime payload intentionally omitted from this local skeleton.
+SZK runtime payload for tesla-plaidbox.szk-patches 0.2.0.
 
-The read-only reference material remains under reference/szk/. In particular,
-reference/szk/szk-mac/restore.py currently contains an EAP post-apply hold
-despite docs/status.md describing the validated order without that step.
-No SZK script, Python runtime, state file or automatic restore flow is bundled
-or invoked by this app version.
+The build copies the read-only reference CPython runtime into the package as
+payload/szk-python.tar.gz and verifies the SHA-256 from payload-src.json.
+The SZK core modules are under runtime/szk/ and run only on the head unit as
+root (SZ_LOCAL=1). No Mac SSH or Tailscale transport is part of this app.
+
+reference/szk/szk-mac/restore.py in the read-only reference still contains an
+EAP post-apply hold. The packaged runtime copy has that final hold removed and
+is not invoked by the manager; automatic restore is disabled.

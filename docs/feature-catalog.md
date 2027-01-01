@@ -20,7 +20,7 @@
 
 ## 状态键
 
-`/home/tesla/.trs_state.json` 保存已启用功能（由 `restore.py` 读取）；示例（历史全量状态）：
+`/home/tesla/.trs_state.json` 保存已启用功能（由 `trs_state.py`/管理器读取，旧 `restore.py` 也能读但不会被自动调用）；示例（历史全量状态）：
 
 ```json
 {"groups":["vent","otahide","fsd","drivemodes30012","theater30012","summon30012","noelon"],"sr":2,"eap":1,"live":1,"mcu":1,"webcam_full":1,"noflash":1}
@@ -32,18 +32,19 @@
 {"groups":["vent","otahide","drivemodes30012","summon30012"],"eap":1,"live":1,"mcu":1,"webcam_full":1,"noflash":1}
 ```
 
-## 相关命令（当前脚本）
+## 相关命令（0.2.0 管理器）
+
+优先通过管理器控制页操作。helper 位于已安装应用的 `backend/helper.sh`，写操作会进入后台队列并由 UI 轮询真实状态：
 
 ```sh
-cd reference/szk/szk-mac
-python3 car_patch.py --status
-python3 car_patch.py --apply --id vent
-python3 car_patch.py --revert --id vent
-python3 mcu_mod.py --status
-python3 eap_mod.py --status
-python3 eap_mod.py --apply
-python3 restore.py --status
-python3 restore.py --restore
+APP=/opt/games/usr/appstore/webapps/tesla-plaidbox.szk-patches
+bash "$APP/backend/helper.sh" status
+bash "$APP/backend/helper.sh" switch-status vent
+bash "$APP/backend/helper.sh" "apply vent"
+bash "$APP/backend/helper.sh" "revert vent"
+bash "$APP/backend/helper.sh" "restore confirm"
 ```
+
+`restore confirm` 只恢复记录中的 B/C 区，EAP 与 A 区不自动恢复。真实应用/回滚必须在车机 Ready + P 挡并逐项确认后执行；当前没有连接车机。
 
 完整故障经验和回滚注意见 `reference/incident-2027-01-01.md`。

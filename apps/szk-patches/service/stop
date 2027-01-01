@@ -1,5 +1,5 @@
 #!/bin/bash
-# The skeleton service owns no patch state and performs no vehicle operations.
+# SZK companion service stops without automatic patch rollback or restore.
 # on-uninstall is handled by backend/helper.sh before PlaidBox removes the app.
 set -u
 exit 0

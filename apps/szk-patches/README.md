@@ -1,41 +1,48 @@
-# SZK 管理器（本地骨架）
+# SZK 补丁管理器（0.2.0）
 
 - app_id：`tesla-plaidbox.szk-patches`
-- 版本：`0.1.0`
+- 版本：`0.2.0`
 - 权限：L4
-- 当前状态：仅本地 UI、功能清单和 helper 接口，**运行时禁用**
+- 运行方式：车机本地 root（`SZ_LOCAL=1`），不经过 Mac SSH/Tailscale
 
 ## 已实现
 
-- `http/features.json`：13 个功能 ID、说明、风险、前置条件、冲突和“接入前需重验”标记。
-- `http/`：按功能 ID 展示开关（`subswitch-toggle` 接口）、状态查询、应用（`apply`）、回滚（`revert`）。
-- `backend/helper.sh` + `backend/szkctl.sh`：支持 PlaidBox 直接参数与 bridge 单字符串 `helper_args`；任何写操作都返回 `code: runtime_disabled`，不写文件、不访问车机。
-- `service/run`：仅写心跳；不读 `/home/tesla/.trs_state.json`，不调用任何 SZK 模块。
-- `on-uninstall`：只清理本应用自己的 PlaidBox 数据目录；不改动 SZK 状态文件或车机挂载。
+- `runtime/szk/`：打包 SZK 核心引擎（`mcu_mod.py`、`car_patch.py`、`tesla_groups.py`、`eap_mod.py`、`sr_enhance.py`、`lane_smooth_data.py`、`trs_state.py`、`restore.py`、`catalog.tsv`）。
+- `payload/szk-python.tar.gz`：参考 CPython 3.11.18 Linux 运行时，构建时从 `reference/szk/runtime/` 打入并校验 SHA-256。
+- `backend/szkctl.sh`：校验 `payload.sha256`，首次需要时在后台解包到本应用数据目录；运行时准备期间 status 返回 `runtime_preparing`，UI 自动重试。准备完成后导出 `SZ_LOCAL=1` 并以打包 Python 运行管理器。
+- `backend/szk_manager.py`：按功能 ID 查询真实状态，校验依赖/共享副本顺序，调用应用/回滚动作；写操作进入后台 job 队列，helper 立即返回，UI 轮询真实状态，避免 PlaidBox 12 秒 helper 超时。默认关闭自动恢复；手动 `restore confirm` 只恢复记录的 B/C 区功能，排除 EAP/A 区。
+- `backend/local_backend.py`：在本机调用打包引擎。打包的 `mcu_mod.py` 已移除 SSH 密钥和远端分支：`ssh()` 只有本地 `/bin/sh -c` 路径，`SZ_LOCAL!=1` 时直接失败；`pull_bin()` 不再使用 SCP。
+- `http/`：按功能 ID 显示真实生效状态、回滚限制和依赖提示；开关、应用、回滚按钮按后端 `can_apply`/`can_revert` 启用；后台操作进行中自动轮询并禁用重复操作。
+- `service/run`：只写心跳并预热解包本地 Python 运行时；不自动重放补丁；`service/stop` 只停止服务。
 
-## 明确未实现
+## 功能与依赖
 
-- 不包含 `reference/szk/` 的脚本、Python 运行时、状态文件和功能实现。
-- 不执行补丁应用/回滚、DataValue 写入、服务重启、开机自动恢复或任何后置保持步骤。
-- 不提供 PlaidBox 顶栏/快捷子开关 surface；这些接口可在后续运行时设计通过后接入。
+- 独立 B/C 区：`vent`、`otahide`、`fsd`、`drivemodes30012`、`theater30012`、`summon30012`、`sr`（side 2）、`noelon`。
+- EAP 与 A 区：`eap` 先于 `mcu`/`live`/`webcam_full`/`noflash`。A 区应用前要求 `libQtCarUtils` 的 `AMD30012_PATCHED_SHA` 实际匹配。
+- EAP 变更（应用或回滚）前需先回滚 A 区；EAP 应用会先移除旧的 `/home/tesla/fixip.sh` EAP 自启动钩子，并调用 `eap_mod.apply(do_autostart=False)`。
+- `mcu` 包含 `live`。`mcu` 应用前要求 `webcam_full` 未启用；`mcu` 回滚前要求 `webcam_full` 和 `noflash` 未启用。
+- `webcam_full` 回滚会按参考实现清理共享的 QtCarServer/GUI 副本，从而联动回滚 `mcu`/`live`；UI 在确认框中提示联动。该回滚前要求 `noflash` 未启用。
+- `noelon` 仍保留 `hermes-livestream`，手动恢复顺序排在最后。
+- 只适用于 `2026.26.300.12` AMD；其他构建状态为不可写。
 
-## 为什么要停在骨架
+## 重启恢复与安全边界
 
-- `docs/status.md` 与 `docs/architecture.md` 要求重新验证 SZK 的恢复顺序，尤其是 EAP、A 区和 noelon，并禁止沿用旧的完整自动恢复流程。
-- 当前只读参考 `reference/szk/szk-mac/restore.py` 仍包含一个 EAP 后置保持调用，与 `docs/status.md` 描述的已验证顺序存在差异；因此不能直接打包/调用这份恢复脚本。
-- 之前的异常包括主驾占用检测失效、驾驶员切换转圈和座椅不调；仅回滚补丁未立即恢复，需要通过重启和重新设计的顺序做专项验证。
+- 自动重启恢复固定关闭。`/home/tesla/.trs_state.json` 仍记录启用集合，但服务启动不调用 `restore.py`。
+- 状态里同时给出实际生效状态和 `recorded_enabled`；重启后未恢复的 B/C 区可作为 `manual_restore_candidates`，需要用户确认后执行 `restore confirm`。
+- EAP 与 A 区（`mcu`、`live`、`webcam_full`、`noflash`）不自动恢复，也不在批量恢复中启用；必须逐项确认应用。
+- 打包的 `restore.py` 已修正：移除“EAP 最终保持”步骤，EAP 调用改为 `do_autostart=False`，并明确不由管理器自动调用。只读 `reference/szk/szk-mac/restore.py` 仍保留旧步骤，未被接入。
+- `on-uninstall` 只删除本管理器数据目录（含解包 Python 运行时），不删除或修改 SZK 补丁、挂载和 `/home/tesla/.trs_state.json`；卸载前应先逐项回滚。
+- 变更前需确认车辆 Ready + P 挡；初始化目录和运行时解包会写入本应用数据目录，不执行补丁动作。
 
-## 后续接入运行时的前置条件
+## 本地测试边界
 
-1. 明确功能注册表、依赖检查和状态格式；逐项对应 `docs/feature-catalog.md` 中的 ID。
-2. 重新设计并评审 restore 顺序，默认禁用自动恢复，禁止未经验证的后置保持步骤。
-3. 新建独立的运行时执行层，不在现有恢复脚本上直接加包装。
-4. 在测试环境验证状态查询、应用、回滚、卸载回滚、失败路径和重启恢复。
-5. 任何车机操作和实车验证均需用户事先明确同意。
+`bash scripts/test-local.sh` 中的 SZK 测试使用临时根目录和一个内存假的运行时后端验证流程、依赖顺序和恢复策略；只对打包引擎的无害 `SZ_LOCAL=1 /bin/sh -c 'printf ...'` 分支做了本地执行测试。没有连接车机，没有执行真实 `apply`/`revert`、服务重启、挂载/DataValue 写入或实车验证。
 
-## 构建与测试
+## 构建
 
 ```sh
 bash scripts/build-app.sh szk-patches
+bash scripts/sign-index.sh sign --key-file "$HOME/.config/tesla-plaidbox-app/index-signing-key.pem"
+python3 scripts/verify_source.py source --require-signature
 bash scripts/test-local.sh
 ```

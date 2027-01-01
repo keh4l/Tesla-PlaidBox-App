@@ -36,4 +36,4 @@ python3 scripts/verify_source.py source --require-signature
 - AllPlay 首次 L4 安装不会自动启动；确认车辆 Ready + P 挡后，需在控制页手动点击“启动”。启动/重启会在后台核对 P 挡和车速。
 - 详细的首轮流程、签名方案和 1.0.0 → 1.0.1 升级测试见 [docs/first-run-and-signing.md](../docs/first-run-and-signing.md)。
 
-SZK 管理器目前只提供骨架，安装后不会执行任何车机补丁动作。
+SZK 管理器 0.2.0 已接入车机本地 root 运行时，但本轮不连接车机；安装后仍需按功能逐项确认，自动恢复关闭。

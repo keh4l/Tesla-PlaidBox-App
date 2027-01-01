@@ -1,0 +1,9 @@
+{
+  "payloads": [
+    {
+      "src": "reference/szk/runtime/szk-python.tar.gz",
+      "dest": "payload/szk-python.tar.gz",
+      "sha256": "ef9f5f57239a37e2b2cb0d8b46224e0d42726a6cf052eb66031674138bc35388"
+    }
+  ]
+}

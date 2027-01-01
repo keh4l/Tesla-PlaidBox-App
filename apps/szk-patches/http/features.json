@@ -1,10 +1,10 @@
 {
   "schema": "plaidbox-szk-feature-catalog/v1",
-  "catalog_version": 1,
-  "runtime_enabled": false,
+  "catalog_version": 2,
+  "runtime_enabled": true,
   "auto_restore_enabled": false,
   "post_apply_hold_enabled": false,
-  "reason": "本地骨架版本：UI 与 helper 接口已就绪，但尚未接入任何 SZK 应用、回滚或开机恢复逻辑。",
+  "reason": "车机本地 root 运行时；每项按功能 ID 实际应用/回滚；自动重启恢复关闭，EAP/A 区不自动恢复。",
   "features": [
     {
       "id": "vent",
@@ -16,7 +16,10 @@
       "preconditions": [],
       "conflicts": [],
       "notes": "",
-      "runtime_supported": false
+      "runtime_supported": true,
+      "runtime_binding": "car_patch_group:vent",
+      "requires_eap_guard": false,
+      "manual_restore_safe": true
     },
     {
       "id": "otahide",
@@ -28,7 +31,10 @@
       "preconditions": [],
       "conflicts": [],
       "notes": "关闭 OTA 提示不代表车辆停止下载更新。",
-      "runtime_supported": false
+      "runtime_supported": true,
+      "runtime_binding": "car_patch_group:otahide",
+      "requires_eap_guard": false,
+      "manual_restore_safe": true
     },
     {
       "id": "fsd",
@@ -40,7 +46,10 @@
       "preconditions": [],
       "conflicts": [],
       "notes": "涉及驾驶辅助行为，接入前必须单独评审与实车确认。",
-      "runtime_supported": false
+      "runtime_supported": true,
+      "runtime_binding": "car_patch_group:fsd",
+      "requires_eap_guard": false,
+      "manual_restore_safe": true
     },
     {
       "id": "drivemodes30012",
@@ -51,8 +60,11 @@
       "requires_revalidation": true,
       "preconditions": [],
       "conflicts": [],
-      "notes": "历史恢复脚本把 summon 的配置变化保护排在其前面；300.12 的实际依赖在接入运行时前需重新核对。",
-      "runtime_supported": false
+      "notes": "300.12 使用专用组；历史恢复流程将其排在 EAP/A 区之前。保持独立开关并依赖字节校验。",
+      "runtime_supported": true,
+      "runtime_binding": "car_patch_group:drivemodes30012",
+      "requires_eap_guard": false,
+      "manual_restore_safe": true
     },
     {
       "id": "theater30012",
@@ -64,7 +76,10 @@
       "preconditions": [],
       "conflicts": [],
       "notes": "",
-      "runtime_supported": false
+      "runtime_supported": true,
+      "runtime_binding": "car_patch_group:theater30012",
+      "requires_eap_guard": false,
+      "manual_restore_safe": true
     },
     {
       "id": "summon30012",
@@ -76,7 +91,10 @@
       "preconditions": [],
       "conflicts": [],
       "notes": "涉及车辆移动相关功能，接入前必须单独评审与实车确认。",
-      "runtime_supported": false
+      "runtime_supported": true,
+      "runtime_binding": "car_patch_group:summon30012",
+      "requires_eap_guard": false,
+      "manual_restore_safe": true
     },
     {
       "id": "sr",
@@ -88,7 +106,10 @@
       "preconditions": [],
       "conflicts": [],
       "notes": "必须与具体固件构建匹配，接入前需重新确认库和资源哈希。",
-      "runtime_supported": false
+      "runtime_supported": true,
+      "runtime_binding": "sr",
+      "requires_eap_guard": false,
+      "manual_restore_safe": true
     },
     {
       "id": "eap",
@@ -97,10 +118,15 @@
       "region": "A 区前置",
       "risk": "high",
       "requires_revalidation": true,
-      "preconditions": [],
+      "preconditions": [
+        "变更 EAP 前需先回滚 mcu/live/webcam_full/noflash"
+      ],
       "conflicts": [],
-      "notes": "A 区摄像头能力依赖该保护。此骨架不包含任何 EAP 写入或后置保持步骤。",
-      "runtime_supported": false
+      "notes": "按功能手动启用时不会安装 /home/tesla/fixip.sh 自启动钩子；旧的 EAP 启动钩子会在应用时清理。管理器不执行 EAP 后置保持恢复步骤。",
+      "runtime_supported": true,
+      "runtime_binding": "eap",
+      "requires_eap_guard": false,
+      "manual_restore_safe": false
     },
     {
       "id": "mcu",
@@ -110,11 +136,16 @@
       "risk": "high",
       "requires_revalidation": true,
       "preconditions": [
-        "EAP Utils 保护或已验证的替代保护"
+        "需先启用 EAP 并确认 Utils 重启保护哈希匹配",
+        "webcam_full 已启用时需先回滚它再重新应用 mcu",
+        "回滚前需先回滚 webcam_full 与 noflash"
       ],
       "conflicts": [],
-      "notes": "包含 live 实时哨兵；A 区启用前必须重新确认保护链和恢复顺序。",
-      "runtime_supported": false
+      "notes": "mcu 包含 live 实时哨兵；与 webcam_full、noflash 共用 QtCarServer/GUI 副本，按共享副本顺序保护。",
+      "runtime_supported": true,
+      "runtime_binding": "mcu",
+      "requires_eap_guard": true,
+      "manual_restore_safe": false
     },
     {
       "id": "webcam_full",
@@ -124,11 +155,15 @@
       "risk": "high",
       "requires_revalidation": true,
       "preconditions": [
-        "EAP Utils 保护或基础 summon 保护"
+        "需先启用 EAP 并确认 Utils 重启保护哈希匹配",
+        "建议在 mcu 之后启用；回滚会联动依赖共享副本的 mcu/live"
       ],
       "conflicts": [],
-      "notes": "A 区启用前必须重新确认。",
-      "runtime_supported": false
+      "notes": "A 区启用前必须重新确认；webcam_full 回滚会清理共享的 QtCarServer/GUI 副本，当前实现会联动 mcu/live。",
+      "runtime_supported": true,
+      "runtime_binding": "webcam_full",
+      "requires_eap_guard": true,
+      "manual_restore_safe": false
     },
     {
       "id": "noflash",
@@ -138,11 +173,14 @@
       "risk": "high",
       "requires_revalidation": true,
       "preconditions": [
-        "EAP Utils 保护或已验证的替代保护"
+        "需先启用 EAP 并确认 Utils 重启保护哈希匹配"
       ],
       "conflicts": [],
       "notes": "A 区启用前必须重新确认。",
-      "runtime_supported": false
+      "runtime_supported": true,
+      "runtime_binding": "noflash",
+      "requires_eap_guard": true,
+      "manual_restore_safe": false
     },
     {
       "id": "live",
@@ -152,11 +190,15 @@
       "risk": "high",
       "requires_revalidation": true,
       "preconditions": [
-        "EAP Utils 保护或已验证的替代保护"
+        "需先启用 EAP 并确认 Utils 重启保护哈希匹配",
+        "mcu 启用时由 mcu 统一管理"
       ],
       "conflicts": [],
       "notes": "mcu 已包含该功能；通常只在未选择 mcu 时单列。",
-      "runtime_supported": false
+      "runtime_supported": true,
+      "runtime_binding": "live",
+      "requires_eap_guard": true,
+      "manual_restore_safe": false
     },
     {
       "id": "noelon",
@@ -167,8 +209,23 @@
       "requires_revalidation": true,
       "preconditions": [],
       "conflicts": [],
-      "notes": "当前 noelon 保留 hermes-livestream，与 mcu/live/webcam_full/noflash 不构成冲突；历史恢复流程仍把它排在 A 区之后。接入前必须重新确认。",
-      "runtime_supported": false
+      "notes": "当前 noelon 保留 hermes-livestream，与 mcu/live/webcam_full/noflash 不构成冲突；手动恢复排在 A 区之后。接入前必须重新确认。",
+      "runtime_supported": true,
+      "runtime_binding": "car_patch_noelon:noelon",
+      "requires_eap_guard": false,
+      "manual_restore_safe": true
     }
+  ],
+  "runtime_mode": "local",
+  "manual_restore_requires_confirmation": true,
+  "manual_restore_order": [
+    "vent",
+    "otahide",
+    "fsd",
+    "drivemodes30012",
+    "theater30012",
+    "summon30012",
+    "sr",
+    "noelon"
   ]
 }

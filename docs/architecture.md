@@ -81,45 +81,42 @@ allplay/
 - 重启后的恢复方式及 `/tmp` 清理后的重新解包。
 - AllPlay 与 PlaidBox AppArmor 的交互。
 
-## 4. SZK 车机补丁管理器（`szk-patches`）
-
-> 当前仓库只实现本地 UI/接口骨架（v0.1.0），`runtime_enabled` 固定为 false，所有应用/回滚调用返回 `runtime_disabled`。以下为后续运行时接入的设计，不代表当前已实现或允许直接启用。
+## 4. SZK 车机补丁管理器（`szk-patches` 0.2.0）
 
 ### 应用形态
 
 一个 L4 WebApp 管理器，包含：
 
-- Web 控制页：每个功能一行，开关、应用/回滚状态、日志和错误信息。
-- `backend/helper.sh`：调用打包的 SZK Python 脚本，执行状态查询、应用、回滚。
-- `service/run`：保存“用户启用的功能集合”，在服务启动/重启后按需恢复；处理补丁的运行时生命周期。
-- `on-uninstall`：回滚全部已启用功能并清理状态。
+- Web 控制页：每个功能一行，真实状态、依赖限制、开关、应用、回滚，以及手动确认的 B/C 区记录恢复。
+- `backend/helper.sh` / `backend/szkctl.sh`：接收功能 ID，准备本地运行时并在车机以 root 调管理器。
+- `backend/szk_manager.py`：状态映射、依赖/顺序保护、同步测试接口和后台 job 队列。
+- `backend/local_backend.py`：加载打包的 SZK 引擎并调用真实模块；只使用本地 `/bin/sh -c`，无 SSH/SCP/Tailscale。
+- 打包引擎：`runtime/szk/` 下的 `mcu_mod.py`、`car_patch.py`、`tesla_groups.py`、`eap_mod.py`、`sr_enhance.py`、`lane_smooth_data.py`、`trs_state.py` 和修正后的 `restore.py`；`payload/szk-python.tar.gz` 是 CPython 3.11.18 运行时。
+- `service/run`：只写心跳并预热解包运行时；不自动恢复补丁。`service/stop` 不自动回滚。
 
-### 开关与状态
+### 执行与超时
 
-使用 PlaidBox 的开关接口（`switch-status` / `switch-toggle` / 子开关）或管理器 Web 页面的 API；每个 SZK 组对应一个开关。建议的组：
+PlaidBox 的 helper 调用有约 12 秒上限。`szkctl.sh` 首次解包运行时在后台进行；写操作（`apply`、`revert`、`subswitch-*`、`restore confirm`）由 `szk_manager.py` 写入 `$DATA_DIR/job.json` 并启动脱离会话的后台 worker，helper 立即返回 accepted/job。UI 轮询真实状态；操作进行中返回上一份状态缓存并禁用按钮，worker 完成后重新读取车机状态。同一时间只允许一个 SZK 操作。
 
-- `vent`
-- `otahide`
-- `fsd`
-- `drivemodes30012`
-- `theater30012`
-- `summon30012`
-- `sr`（side 2）
-- `eap`
-- `mcu`（含 `live`）
-- `webcam_full`
-- `noflash`
-- `noelon`
+运行时只解包到 `/opt/games/usr/appstore/var/tesla-plaidbox.szk-patches/runtime/`，不修改 `/usr` 或 `/home` 的引擎文件。SZK 功能状态仍记录在 `/home/tesla/.trs_state.json`。
 
-### 运行时与恢复
+### 功能与依赖
 
-- SZK 补丁是内存 bind-mount/运行时 DataValue，重启消失。
-- 管理器需要保存启用集合；启动后重放并校验。
-- 顺序必须按已验证的依赖关系处理：
-  - `EAP` 的 Utils 保护需在 A 区摄像头前后按可用顺序安排（已确认 A 区预检依赖该保护）。
-  - `noelon` 必须放在 A 区之后。
-  - 避免在服务重启后不恰当地再次写 `VAPI_autopilot`；该时序与之前的驾驶员占用检测异常有关，需专项测试。
-- 启动后通过车机原生弹窗或 AllPlay 状态页给出成功/失败提示，避免依赖电脑读取回执。
+- 独立 B/C 区：`vent`、`otahide`、`fsd`、`drivemodes30012`、`theater30012`、`summon30012`、`sr`（side 2）、`noelon`。
+- EAP/A 前置：`mcu`、`live`、`webcam_full`、`noflash` 应用前要求实际 `libQtCarUtils` 哈希等于 AMD 300.12 已打补丁哈希；EAP 变更前需先回滚这些 A 区功能。
+- 共享副本保护：`mcu` 与 `webcam_full` 存在依赖顺序（先 mcu，再 webcam_full）；`mcu` 应用前要求 `webcam_full` 未启用；`mcu` 回滚前要求 `webcam_full` 与 `noflash` 未启用。
+- `webcam_full` 回滚使用参考实现的整体清理，会联动移除 `mcu`/`live`；回滚前要求 `noflash` 未启用，UI 和返回结果会明确显示联动范围。
+- `live` 在 `mcu` 启用时由 `mcu` 管理，不能独立开关。
+- 只支持 `2026.26.300.12` AMD；其他构建在状态中锁定写入与回滚。
+
+### 恢复策略
+
+- 自动重启恢复固定关闭；服务启动不调用 `restore.py`。
+- `recorded_enabled` 来自 `/home/tesla/.trs_state.json`，与真实状态分别显示。重启后可手动 `restore confirm`，只恢复记录的 B/C 区安全功能。
+- EAP 与 A 区由 `manual_restore_safe=false` 排除，不进入自动或批量恢复，必须逐项确认应用。
+- 打包的 `restore.py` 已移除“EAP 最终保持”并改用 `eap_mod.apply(do_autostart=False)`；只读参考 `reference/szk/szk-mac/restore.py` 仍保留旧步骤，但管理器不调用参考文件。
+- EAP 功能的应用会先移除旧的 `fixip.sh` EAP 自启动钩子，避免绕过管理器。
+- `on-uninstall` 只删除管理器数据目录（含解包运行时）；不自动回滚车辆补丁，也不改 `.trs_state.json`。卸载前必须逐项回滚。
 
 ## 5. 发布与测试
 

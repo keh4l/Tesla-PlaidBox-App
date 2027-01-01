@@ -61,7 +61,7 @@ python3 scripts/verify_source.py source \
 
 1. **只读预检**：SSH 恢复后确认固件、PlaidBox 2.9.9、运行服务、AppArmor/工具、磁盘和当前源配置。SSH 不通或状态异常时停在预检。
 2. **添加在线源**：在 PlaidBox 软件源中添加 `https://keh4l.github.io/Tesla-PlaidBox-App/index.json`，源 ID 应为 `tesla-plaidbox-app`。签名有效时状态应显示 TOFU 公钥已验签。
-3. **安装 AllPlay**：安装 `tesla-plaidbox.allplay` 1.0.0。签名源默认沿用包请求的 L4；如果看到权限确认页，核对为 L4 即可。未签名调试源才需要手动选择 L4。
+3. **安装 AllPlay**：安装 `tesla-plaidbox.allplay` 1.0.0。签名源默认沿用包请求的 L4，不需要手动选择；若商店仍显示权限页，其默认值应为 L4。未签名调试源才需要手动选择 L4。
 4. **确认首次安装不自动启动**：安装后伴生服务只写心跳，控制页显示“等待首次启动”；不应创建 `/tmp/allplay-tesla`、启动 AllPlay、重启 QtCar 或启用 OTA 拦截。
 5. **挡位检查**：车辆 Ready 且在 P 挡、车速为 0。先在非 P 挡/非零车速点启动，确认返回 `park_required` 且无动作；再回到 Ready + P 挡。
 6. **手动启动**：点击“启动”，后台读取 `VAPI_shiftState` 与 `VAPI_vehicleSpeed`，通过后才解包、调用 `restart_media.sh`、注册 runit 服务并重启 QtCar。rootd 启动后按上游默认启用 `va-block`。

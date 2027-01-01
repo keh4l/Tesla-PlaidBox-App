@@ -4,8 +4,9 @@
 
 ## 本地实现与最近状态（2027-01-01）
 
-- 2027-01-02 升级挂载修复：`unmount_overlay` 识别 tmpfs bind mount 的 root 路径与 `//deleted` 残留；`ensure_deployment` 替换 `/tmp/allplay-tesla` 前先卸载 `/usr/tesla/UI/apps`，避免删除挂载源导致 rootd 启动失败。AllPlay 1.0.8。
-- 2027-01-02 原版化：AllPlay 包改为无 Dock 的 L4 组件并自动启动，直接部署/注入原版 AllPlay，启动器里只出现原版 AllPlay（含设置、配对新手机），不再显示单独控制页。AllPlay 1.0.8。
+- 2027-01-02 残留挂载自愈：`ensure_deployment` 在部署包哈希未变时也检测并卸载 `//deleted` 覆盖挂载。AllPlay 1.0.9。
+- 2027-01-02 升级挂载修复：`unmount_overlay` 识别 tmpfs bind mount 的 root 路径与 `//deleted` 残留；`ensure_deployment` 替换 `/tmp/allplay-tesla` 前先卸载 `/usr/tesla/UI/apps`，避免删除挂载源导致 rootd 启动失败。AllPlay 1.0.9。
+- 2027-01-02 原版化：AllPlay 包改为无 Dock 的 L4 组件并自动启动，直接部署/注入原版 AllPlay，启动器里只出现原版 AllPlay（含设置、配对新手机），不再显示单独控制页。AllPlay 1.0.9。
 - 2027-01-02 蓝牙行车切换：重编上游 `allplay-rootd`，`rootd_front_park_blocker()` 不再要求 P 挡/零速，修复行车或 `lv` 返回 `<invalid>` 时蓝牙一直 pending（“切换中”）。AllPlay 1.0.6。
 - 2027-01-02 行车可用：两个应用的 `webapp.json` 改为 `allowInDrive: true`，`tpkg.json` 改为 `runtime.allow_in_drive: true`；D 挡行车期间 PlaidBox WebApp 不再被系统暂停或取消固定。AllPlay 1.0.6 / SZK 0.2.5。
 - 2027-01-02 图标修正：两个应用的 `icon.png` 由 1024×1024 改为车机启动器统一的 160×160（可见内容 82×82 居中，与已装应用一致）；`scripts/build_app.py` 增加图标尺寸校验。AllPlay 1.0.4 / SZK 0.2.4。

@@ -299,6 +299,15 @@ ensure_deployment() {
     if [ -f "$DEPLOY_DIR/.package-sha256" ] && \
        [ "$(tr -d ' \t\r\n' < "$DEPLOY_DIR/.package-sha256" 2>/dev/null || true)" = "$expected" ] && \
        [ -x "$DEPLOY_DIR/restart_media.sh" ] && [ -x "$DEPLOY_DIR/bin/allplay-rootd" ]; then
+        # A previous upgrade may have deleted the bind-mount source while the
+        # mount was still active; rootd cannot remount over that stale entry.
+        if overlay_is_stale; then
+            if ! unmount_overlay; then
+                log_line "failed to unmount stale AllPlayView overlay"
+                return 1
+            fi
+            log_line "removed stale AllPlayView overlay"
+        fi
         return 0
     fi
     if ! stop_allplay_runtime; then
@@ -452,6 +461,13 @@ restore_runit_links() {
         [ -d "$orig" ] || continue
         ln -sfn "$orig" "$link" || log_line "failed to restore runit link $link"
     done
+}
+
+overlay_is_stale() {
+    local target="$ROOT/usr/tesla/UI/apps"
+    [ -r "$PROC_MOUNTINFO" ] || return 1
+    awk -v t="$target" '$5 == t && $4 ~ /\/\/deleted$/ {found=1} END {exit found ? 0 : 1}' \
+        "$PROC_MOUNTINFO" 2>/dev/null
 }
 
 unmount_overlay() {

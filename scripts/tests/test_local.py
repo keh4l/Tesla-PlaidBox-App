@@ -326,7 +326,7 @@ class PackageShapeTests(unittest.TestCase):
                 self.assertLessEqual(int.from_bytes(store_icon[16:20], "big"), 256)
                 self.assertLessEqual(int.from_bytes(store_icon[20:24], "big"), 256)
                 if app_id == "tesla-plaidbox.allplay":
-                    self.assertEqual(meta["version"], "1.0.8")
+                    self.assertEqual(meta["version"], "1.0.9")
                     payload = tf.extractfile(
                         f"{app_id}/payload/allplay-tesla-deploy.tar.gz"
                     ).read()
@@ -1731,6 +1731,29 @@ class AllPlayLifecycleTests(unittest.TestCase):
         result, data = self.helper("__service-boot")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(data["ok"] and data["accepted"], data)
+        self.wait_state({"running"})
+
+    def test_restart_cleans_stale_overlay_mount(self):
+        result, data = self.helper("start")
+        self.assertTrue(data["ok"] and data["accepted"])
+        self.wait_state({"running"})
+        mountinfo = self.root / "proc/self/mountinfo"
+        mountinfo.parent.mkdir(parents=True, exist_ok=True)
+        target = self.root / "usr/tesla/UI/apps"
+        mountinfo.write_text(
+            f"101 1 0:22 /allplay-tesla/ui-apps//deleted {target} rw,relatime - tmpfs tmpfs rw\n",
+            encoding="utf-8",
+        )
+        result, data = self.helper("restart")
+        self.assertTrue(data["ok"] and data["accepted"], data)
+        deadline = time.time() + 15
+        umount_log = self.root / "fake/umount.log"
+        while time.time() < deadline:
+            if umount_log.is_file() and str(target) in umount_log.read_text(encoding="utf-8"):
+                break
+            time.sleep(0.2)
+        else:
+            self.fail("stale overlay mount was not unmounted")
         self.wait_state({"running"})
 
     def test_uninstall_cleans_runtime_and_restores_runit_links(self):

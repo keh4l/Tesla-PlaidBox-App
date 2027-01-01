@@ -81,7 +81,7 @@ allplay/
 - 重启后的恢复方式及 `/tmp` 清理后的重新解包。
 - AllPlay 与 PlaidBox AppArmor 的交互。
 
-## 4. SZK 车机补丁管理器（`szk-patches` 0.2.4）
+## 4. SZK 车机补丁管理器（`szk-patches` 0.2.5）
 
 ### 应用形态
 
